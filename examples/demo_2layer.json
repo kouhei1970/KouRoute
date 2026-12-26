@@ -1,0 +1,5 @@
+{
+  "_comment": "Two layers: no plane. GND is routed like any other net and then poured on both sides.",
+  "net_rules": [{"nets": "GND", "width": 0.3}],
+  "pours": [{"net": "GND", "layers": ["F.Cu", "B.Cu"]}]
+}

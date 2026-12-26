@@ -1,0 +1,26 @@
+{
+ "unconnected": 0,
+ "routing_errors": 0,
+ "other_errors": 0,
+ "warnings": 223,
+ "types": {
+  "silk_over_copper": 24,
+  "lib_footprint_issues": 199
+ },
+ "tracks": 7309,
+ "vias": 750,
+ "version": "0.1.0",
+ "kicad": "7.0.11",
+ "seconds": 406.0,
+ "open_before": 499,
+ "cycles": [
+  {
+   "cycle": 1,
+   "unconnected": 0,
+   "routing_errors": 0,
+   "tracks": 7309,
+   "vias": 750,
+   "seconds": 403.3
+  }
+ ]
+}

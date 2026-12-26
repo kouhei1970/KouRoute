@@ -1,0 +1,8 @@
+pfr
+pfr.exe
+__pycache__/
+*_kouroute/
+*.kicad_prl
+*-backups/
+fp-info-cache
+venv/

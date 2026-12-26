@@ -1,0 +1,9 @@
+{
+  "_comment": "Four layers: GND is a plane on In1.Cu, tracks go on the other three.",
+  "planes": {"GND": "In1.Cu"},
+  "net_rules": [
+    {"nets": "GND", "width": 0.2},
+    {"nets": "+3V3", "width": 0.25, "retry_width": 0.15}
+  ],
+  "pours": [{"net": "GND", "layers": ["F.Cu", "B.Cu"]}]
+}

@@ -1,0 +1,165 @@
+# KouRoute
+
+[日本語](README.md)
+
+A small autorouter for KiCad boards. Give it a placed `.kicad_pcb`, and one command routes it and checks the result with KiCad's own DRC.
+
+![The four-layer demo after routing](docs/images/demo_4layer.svg)
+
+The demo board (34×26 mm, 4 layers, 47 nets) goes from 116 open connections to 0, with 0 DRC errors, in about 4 seconds including DRC.
+
+## What it does
+
+- **Routes** every net with negotiated congestion (PathFinder) and A* search
+- **Drops plane nets** such as GND to an inner plane through a via next to each pad
+- **Checks and repairs**: runs KiCad's DRC, removes only the tracks that break a rule, and routes those again
+- **Continues a partly routed board** with `--keep-tracks`
+- **Reads the outline, layers, net classes and spacing from the `.kicad_pcb` and `.kicad_pro`**; a settings file only holds what you want to change
+
+## Install
+
+You need:
+
+- KiCad 10 or later (KouRoute uses its `kicad-cli`). KiCad 7 to 9 should work too if Python can import `pcbnew`
+- Python 3.8 or later with numpy
+- a C compiler and make
+
+In your copy of this repository, run the lines below. They build the router, run the self-tests, route both demo boards and end with `OK` or `NG`.
+
+```
+cd KouRoute
+python3 -m venv venv
+venv/bin/pip install numpy
+PYTHON=venv/bin/python sh tests/try.sh
+```
+
+- **macOS**: if `cc` and `make` are missing, run `xcode-select --install` first. `kicad-cli` is found inside `/Applications/KiCad`.
+- **KiCad somewhere else**: set `KICAD_CLI=/path/to/kicad-cli`. This also picks one of several installed versions.
+
+In the examples below, `python3` means the Python that has numpy (`venv/bin/python` after the steps above).
+
+### KiCad versions, and what was tested
+
+As of 26 December 2026:
+
+| KiCad | DRC and zone filling | Tested |
+|---|---|---|
+| 11 development build (nightly of 25 December 2026, `11.0.0-rc1-489-ged28852a11`) | `kicad-cli` | macOS 27: self-tests and both demo boards, from start to end. RC1 itself and the final release have not been tried |
+| 10 (latest stable; [10.0.9 was released on 12 December 2026](https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/)) | `kicad-cli` | 10.0.9 on macOS 27: self-tests and both demo boards, from start to end |
+| 8, 9 | `pcbnew` | Not tried |
+| 7 | `pcbnew` | 7.0.11 on Ubuntu 24.04: both demo boards and the hard KouESC example, from start to end |
+
+- With 7, 10 and 11 alike, both demo boards end with nothing open, no DRC errors, and the same number of tracks and vias. The hard KouESC example has not been tried with 10 or 11.
+- KiCad 11 was installed next to 10, in a different place. In that case, set `KICAD_CLI` to the `kicad-cli` of 11; otherwise the 10 in the usual place is used.
+- The `pcbnew` Python module is [planned to be removed in KiCad 11](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/). KouRoute therefore reads and writes the board file itself, and does not use `pcbnew` from KiCad 10 on.
+- Windows, and KiCad 10 or 11 on Linux, have not been tried. Reports are welcome, whether it worked or not.
+
+## Use
+
+```
+python3 kouroute route examples/demo_4layer.kicad_pcb -c examples/demo_4layer.json
+```
+
+The input board is never changed. The demo boards are made-up circuits drawn by `examples/make_demo.py`. These files appear next to it:
+
+| File | Contents |
+|---|---|
+| `demo_4layer_routed.kicad_pcb` | the routed board |
+| `demo_4layer_routed_drc.json` | KiCad's DRC report |
+| `demo_4layer_routed.svg` | a picture of every layer |
+| `demo_4layer_routed_result.json` | open connections, errors, track and via counts |
+| `demo_4layer_routed_kouroute/` | intermediate files and logs; safe to delete |
+
+The exit code is 0 when nothing is open and there is no routing error, otherwise 1.
+
+For your own board:
+
+1. Place the parts, close the outline on Edge.Cuts, set the design rules and net classes, and save. Keep the `.kicad_pro` next to the board.
+2. Write the plane nets and their layers in a settings file. A two-layer board can do without one.
+3. Run `route`, then open the result in KiCad and look at it.
+
+Other commands:
+
+```
+python3 kouroute drc BOARD.kicad_pcb              # DRC only
+python3 kouroute render BOARD.kicad_pcb OUT.svg   # picture only
+```
+
+## Settings
+
+These three cover most boards; all keys are in [docs/settings.md](docs/settings.md#english).
+
+```json
+{
+  "planes": {"GND": "In1.Cu"},
+  "net_rules": [
+    {"nets": ["VBAT", "+5V"], "width": 0.5, "clearance": 0.2},
+    {"nets": "+3V3", "width": 0.25, "retry_width": 0.15}
+  ],
+  "pours": [{"net": "GND", "layers": ["F.Cu", "B.Cu"]}]
+}
+```
+
+- `planes`: nets carried by a plane, and the layer of that plane
+- `net_rules`: width and spacing per net; `retry_width` is used where the full width could not get through
+- `pours`: zones added after routing
+
+## How it works
+
+![Overlaps disappear over the iterations](docs/images/negotiation.svg)
+
+1. **Grid.** The board becomes a 0.05 mm grid per routing layer. Each cell records which net may put a track centre or a via there, with width and spacing already included.
+2. **Negotiation.** All nets are first routed along their cheapest path, overlaps allowed. Contested cells (yellow) then get more expensive in every iteration, and they remember it. Nets that have another way move aside; nets that have none stay.
+
+   `cost = distance × (layer cost + history) × (1 + congestion weight × nets using the cell)`
+
+3. **Search.** One path is an A* search over 8 directions and layer changes. A net with many pads grows as a tree towards the nearest open pad. A plane net only looks for the nearest place for a via.
+4. **Back to KiCad.** The paths become tracks and vias. KiCad's DRC decides; whatever breaks a rule is removed and routed again. From the third round, nets close to an open pad are ripped up as well.
+
+The router itself, [`src/pfr.c`](src/pfr.c), is one C99 file that knows nothing about KiCad. Its input format is described in the file.
+
+## Track record
+
+All numbers are counted by KiCad's DRC.
+
+| Board | Layers | Nets | Open connections (before→after) | DRC errors | Time |
+|---|---|---|---|---|---|
+| `demo_2layer` (30×22 mm) | 2 | 17 | 31→0 | 0 | about 1 s |
+| `demo_4layer` (34×26 mm) | 4 | 47 | 116→0 | 0 | about 4 s |
+| [Hard example `kouesc_hard`](examples/kouesc_hard/README.en.md) (45×61.5 mm, placement of a controller for four motors) | 6 | 191 | 499→0 | 0 | about 6 min 50 s |
+
+> **`kouesc_hard` is untested and is not manufacturing data.** It is the placement of KouESC, a board the author is still designing, with its tracks and copper areas removed. The high-current copper is missing. Do not order it, and do not connect a motor or a battery to it.
+
+- These numbers are from KiCad 7.0.11. The KouESC placement had been improved while routing with an earlier version.
+- An earlier version of KouRoute was used to design the author's flight controller KouFC (4 layers) and KouESC (6 layers). Both ended with nothing open and no DRC errors, but some parts were moved and some connections were fixed one by one on the way.
+- An attempt to route KouESC on 4 layers stopped with 28 connections open, so it was changed to 6.
+- **None of these boards has been built and powered yet.** They are checked up to DRC only.
+
+## Limits
+
+- No differential pairs and no length matching. Route fast signals such as USB or camera lines by hand and keep them with `--keep-tracks`.
+- Current is not considered. Make high-current paths first, with zones or wide tracks.
+- Parts are not moved. When open connections stop falling, moving parts in the crowded area helps more than running longer.
+- Through vias only.
+- Tracks sit on the 0.05 mm grid.
+- Custom rules (`.kicad_dru`) are not read while routing. The DRC does apply them, so tracks that break one are removed and routed again.
+- Not supported: file formats of KiCad 5 and older, scaled footprints, ellipses on copper layers.
+- Large boards take time.
+
+Always check an autorouted board yourself before ordering it.
+
+## References
+
+- L. McMurchie, C. Ebeling, "PathFinder: A Negotiation-Based Performance-Driven Router for FPGAs", FPGA '95, 1995. [doi:10.1145/201310.201328](https://doi.org/10.1145/201310.201328)
+- P. E. Hart, N. J. Nilsson, B. Raphael, "A Formal Basis for the Heuristic Determination of Minimum Cost Paths", 1968. [doi:10.1109/TSSC.1968.300136](https://doi.org/10.1109/TSSC.1968.300136)
+- C. Y. Lee, "An Algorithm for Path Connections and Its Applications", 1961. [doi:10.1109/TEC.1961.5219222](https://doi.org/10.1109/TEC.1961.5219222)
+
+## License
+
+[MIT](LICENSE). Author: こうへい (Kouhei)
+
+The footprints from the official KiCad libraries inside the board of `examples/kouesc_hard` stay under the [KiCad library license](https://www.kicad.org/libraries/license/index.html) (CC-BY-SA 4.0 with an exception for use in designs).
+
+KiCad is not included. It is separate software under the [GPL v3 or later](https://www.kicad.org/about/licenses/); KouRoute calls the `kicad-cli` (the Python module with KiCad 7 to 9) of the KiCad you have installed. KiCad asks Python plugins in its official repository to use an [open-source license compatible with the GPL](https://dev-docs.kicad.org/en/addons/).
+
+KouRoute is not an official KiCad project.

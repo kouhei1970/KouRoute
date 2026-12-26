@@ -1,0 +1,16 @@
+{
+  "_comment": "KouESC placement, untested, not for manufacture. Six layers: GND is a plane on In1.Cu, tracks go on the other five.",
+  "planes": {"GND": "In1.Cu"},
+  "via_in_pad": true,
+  "npth_clearance_mm": 1.0,
+  "net_rules": [
+    {"nets": "GND", "width": 0.25, "via": 0.45, "drill": 0.2},
+    {"nets": ["HO_*", "LO_*", "GH_*", "GL_*"], "width": 0.15, "retry_width": 0.1, "via": 0.45, "drill": 0.2},
+    {"nets": ["VB_*", "+8V", "+3V3"], "width": 0.12, "retry_width": 0.1, "via": 0.45, "drill": 0.2},
+    {"nets": ["PH_*", "SH_*", "VBAT_IN", "VBAT"], "width": 0.3, "via": 0.45, "drill": 0.2},
+    {"nets": "*", "width": 0.1, "clearance": 0.1, "via": 0.45, "drill": 0.2}
+  ],
+  "router": {"time_limit_s": 400, "history": 0.5},
+  "cycles": 6,
+  "ripup_mm": 0.8
+}

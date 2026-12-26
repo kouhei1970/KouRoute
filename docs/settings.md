@@ -1,0 +1,106 @@
+# 設定ファイル / Settings
+
+[日本語](#日本語) | [English](#english)
+
+## 日本語
+
+設定はJSONファイル1つです。書かなかった項目は、基板の設計ルール（`.kicad_pro`）か下の既定値になります。設定なしでも動きます。`_` で始まる項目はメモとして無視します。長さの単位はmmです。
+
+```json
+{
+  "planes": {"GND": "In1.Cu"},
+  "net_rules": [
+    {"nets": ["VBAT", "+5V"], "width": 0.5, "clearance": 0.2, "via": 0.6, "drill": 0.3},
+    {"nets": "+3V3", "width": 0.25, "retry_width": 0.15}
+  ],
+  "pours": [{"net": "GND", "layers": ["F.Cu", "B.Cu"]}]
+}
+```
+
+### 層とネット
+
+| 項目 | 既定値 | 意味 |
+|---|---|---|
+| `planes` | なし | 面で受けるネットと層。例 `{"GND": "In1.Cu"}`。このネットは線でつながず、パッドの近くにビアを打って面へ落とす。その層にゾーンがなければ基板全体に作る。最大8ネット |
+| `routing_layers` | 面以外の全銅層 | 配線に使う層。例 `["F.Cu", "In2.Cu", "B.Cu"]` |
+| `net_rules` | なし | ネットごとの太さなど。上から見て最初に合った行を使う。書かない項目はネットクラスの値 |
+| `skip_nets` | なし | 配線しないネット |
+| `fixed_zones` | なし | 配線層にあるゾーンのうち、動かさない銅箔として扱うネット。ほかのゾーンは配線のあとでKiCadが塗り直すので、障害物とみなさない |
+| `pours` | なし | 配線後に流し込むゾーン。`net`、`layers` のほか `clearance`、`min_width`、`priority`、`pads`（`thermal`／`solid`／`none`） |
+
+`net_rules` の1行に書けるもの:
+
+- `nets`: ネット名。`*` と `?` が使え、`/シート/NET` の最後の部分だけでも合う
+- `width`、`clearance`、`via`（外径）、`drill`（穴）
+- `retry_width`: 2回目以降のサイクルで残りをつなぐときの太さ。細いピンから太い線が出られないときに使う
+
+### 間隔
+
+| 項目 | 既定値 | 意味 |
+|---|---|---|
+| `edge_clearance_mm` | 基板の設定 | 基板の縁から銅まで |
+| `hole_clearance_mm` | 基板の設定 | 穴から銅まで |
+| `hole_to_hole_mm` | 基板の設定 | 穴と穴 |
+| `npth_clearance_mm` | 間隔と穴の間隔の大きいほう | めっきなしの穴から銅まで。ねじの頭や防振ゴムの分を空けたいときに大きくする |
+| `margin_mm` | 0.02 | 格子の丸め誤差のために足す余裕 |
+| `via_in_pad` | `false` | パッドの中のビアを許す。樹脂埋め・ふためっきの製造が必要 |
+| `vias_through_fixed_zones` | `true` | `fixed_zones` の銅箔をほかのネットのビアが貫くことを許す |
+
+### 探し方
+
+| 項目 | 既定値 | 意味 |
+|---|---|---|
+| `grid_mm` | 0.05 | 格子の細かさ。粗くすると速いが、細いピンの間を通れなくなる |
+| `layer_cost` | 外層1.15、内層1.0 | 層ごとの進みにくさ。1以上にする |
+| `cycles` | 8 | 配線・DRC・違反除去・引き直しの最大回数。未接続が0になれば終わる |
+| `ripup_mm` | 1.0 | 3回目以降、つながらないパッドからこの距離を通るネットを引きはがす。進まないと0.5ずつ広げる |
+| `router.iterations` | 150 | 1サイクルの中の繰り返しの上限 |
+| `router.time_limit_s` | 600 | 1サイクルの配線時間の上限（秒）。繰り返しの切れ目で止まる |
+| `router.pf_start`、`pf_mul`、`pf_max` | 0.5、1.5、2000 | 混雑の重みの初期値、毎回の倍率、上限 |
+| `router.history` | 0.3 | 取り合いのたびに増える履歴の値 |
+| `router.via_cost` | 10 | ビア1個の値段（格子何マス分か） |
+| `router.greedy` | `false` | 重なりをまったく許さずに引く |
+| `router.reroute_all` | `false` | 毎回すべてのネットを引き直す（遅い） |
+| `router.max_expand` | 6000000 | 1回の探索で調べるマスの上限 |
+
+## English
+
+One JSON file. Anything left out comes from the board's design rules (`.kicad_pro`) or from the defaults below; a board can be routed with no settings file. Keys starting with `_` are ignored. Lengths are in mm.
+
+### Layers and nets
+
+| Key | Default | Meaning |
+|---|---|---|
+| `planes` | none | Nets carried by a plane, e.g. `{"GND": "In1.Cu"}`. They are not joined by tracks; each pad gets a via next to it. If the layer has no zone for the net, one is made over the whole board. At most 8 nets |
+| `routing_layers` | every copper layer that is not a plane | Layers for tracks |
+| `net_rules` | none | Per-net sizes; the first matching entry wins, missing values come from the net class |
+| `skip_nets` | none | Nets to leave alone |
+| `fixed_zones` | none | Nets whose zones on routing layers are treated as solid copper. Other zones are ignored, because KiCad refills them around the new tracks |
+| `pours` | none | Zones added after routing: `net`, `layers`, and optionally `clearance`, `min_width`, `priority`, `pads` (`thermal` / `solid` / `none`) |
+
+Keys of a `net_rules` entry: `nets` (names with `*` and `?`; the part after the last `/` also matches), `width`, `clearance`, `via` (diameter), `drill`, and `retry_width` (track width from the 2nd cycle on, for wide nets that cannot leave a narrow pin).
+
+### Spacing
+
+| Key | Default | Meaning |
+|---|---|---|
+| `edge_clearance_mm`, `hole_clearance_mm`, `hole_to_hole_mm` | from the board | Copper to edge, copper to hole, hole to hole |
+| `npth_clearance_mm` | the larger of clearance and hole clearance | Copper to unplated holes; raise it for screw heads or grommets |
+| `margin_mm` | 0.02 | Added to every spacing to absorb grid rounding |
+| `via_in_pad` | `false` | Allow vias in pads; needs filled and capped vias |
+| `vias_through_fixed_zones` | `true` | Allow other nets' vias through `fixed_zones` copper |
+
+### Search
+
+| Key | Default | Meaning |
+|---|---|---|
+| `grid_mm` | 0.05 | Cell size. Coarser is faster but cannot pass between fine pins |
+| `layer_cost` | 1.15 outer, 1.0 inner | Cost of a step per layer; keep it at 1 or more |
+| `cycles` | 8 | Maximum number of route, DRC, clean, reroute rounds; stops when nothing is open |
+| `ripup_mm` | 1.0 | From the 3rd cycle, rip nets this close to an open pad; grows by 0.5 when stuck |
+| `router.iterations`, `router.time_limit_s` | 150, 600 | Limits for one cycle; the time is checked between iterations |
+| `router.pf_start`, `pf_mul`, `pf_max` | 0.5, 1.5, 2000 | Congestion weight: start, growth per iteration, cap |
+| `router.history` | 0.3 | History cost added each time a cell is contested |
+| `router.via_cost` | 10 | Price of a via, in cells |
+| `router.greedy`, `router.reroute_all` | `false` | Never allow overlaps; reroute every net in every iteration |
+| `router.max_expand` | 6000000 | Cells one search may visit |
