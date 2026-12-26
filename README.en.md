@@ -213,13 +213,14 @@ Power and motor tracks 0.12 to 0.3 mm (the widths in `kouesc_hard.json`):
 | Tool | Open connections | DRC errors | Vias | Total track length |
 |---|---|---|---|---|
 | KouRoute 0.1.0 | 0 | 0 | 756 | 3686 mm |
-| Freerouting 2.6.0 | stopped after 56 min with 2 open (unfinished, by its own count) | – | – | – |
+| Freerouting 2.6.0 | 1 | 0 | 541 | 4882 mm |
 | KiCadRoutingTools `9704b2a` | 7 | 0 | 740 | 4309 mm |
 
 - **This comparison favours KouRoute.** The placement had been improved while routing with an earlier version of KouRoute. Other boards may give a different order.
 - It is one board only. The other two tools ran close to their default settings; someone who knows them well may get better results.
 - **Same for all**: GND on a plane on inner layer 1, 0.45 mm vias (0.2 mm holes) that may sit in pads, no parts moved.
 - **Vias in pads**: with 0.1 mm tracks, Freerouting used none. KouRoute put 410 of its 740 vias in pads, KiCadRoutingTools 237 of 661. Such vias have to be filled and capped, so in this respect the Freerouting result is easier to manufacture.
+- With the wider tracks, Freerouting was stopped at a limit of 50 minutes.
 - By default, KiCadRoutingTools added a VBAT plane on inner layer 4 and ran a few signals on inner layer 1.
 - For boards that need differential pairs or length matching, KiCadRoutingTools is the better choice, because it can do both.
 
