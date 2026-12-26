@@ -2,7 +2,15 @@
 
 [日本語](README.md)
 
-A small autorouter for KiCad boards. Give it a placed `.kicad_pcb`, and one command routes it and checks the result with KiCad's own DRC.
+A small tool that routes KiCad boards for you.
+
+Making a board in KiCad goes in this order: draw the schematic, place the parts on the board, and join the parts with copper tracks (routing). KouRoute does the last step.
+
+1. **Prepare the board in KiCad.** Place the parts, draw the outline of the board, and save. Thin lines (the ratsnest) show which pads still have to be joined. The board is in the file whose name ends in `.kicad_pcb`.
+2. **Run KouRoute.** Run one command with that file. KouRoute draws the tracks and then runs KiCad's DRC, the check for tracks that are too close, pads that are not joined, and so on.
+3. **Check the result in KiCad.** The routed board is a separate, new file. Open it in KiCad, look at it, and correct it by hand where needed. Your original file does not change.
+
+If you are new to this, start with the [demo boards](#use) that come with KouRoute. What to do in KiCad before you use your own board is under [For your own board](#for-your-own-board).
 
 ![The four-layer demo after routing](docs/images/demo_4layer.svg)
 
@@ -72,11 +80,26 @@ The input board is never changed. The demo boards are made-up circuits drawn by 
 
 The exit code is 0 when nothing is open and there is no routing error, otherwise 1.
 
-For your own board:
+### For your own board
 
-1. Place the parts, close the outline on Edge.Cuts, set the design rules and net classes, and save. Keep the `.kicad_pro` next to the board.
-2. Write the plane nets and their layers in a settings file. A two-layer board can do without one.
-3. Run `route`, then open the result in KiCad and look at it.
+First, do this in KiCad:
+
+1. Draw the schematic, then use **Tools → Update PCB from Schematic** in the PCB editor to bring the parts and their connections onto the board.
+2. Place the parts. You do not have to draw any tracks.
+3. Draw the outline of the board on the `Edge.Cuts` layer, as a line without gaps.
+4. Set the design rules (track width, spacing and so on) and the net classes in **File → Board Setup**.
+5. Save. Keep the board file (`.kicad_pcb`) and the project file (`.kicad_pro`), which holds the design rules, in the same folder.
+
+Then run KouRoute:
+
+```
+python3 kouroute route YOUR_BOARD.kicad_pcb -c YOUR_SETTINGS.json
+```
+
+- **Settings file**: with four or more layers and a plane such as GND, name that net and its layer (see Settings below). For a two-layer board you can leave out `-c` and what follows.
+- **Tracks you have already drawn** are removed and routed again. Add `--keep-tracks` to keep them.
+
+Open the resulting `YOUR_BOARD_routed.kicad_pcb` in KiCad and look at it.
 
 Other commands:
 
