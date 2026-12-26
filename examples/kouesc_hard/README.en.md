@@ -23,23 +23,32 @@ This is KouESC, a motor controller for four motors that the author is still desi
 
 ## Run it
 
-In the KouRoute folder:
+First set up KouRoute as described under [Install](../../README.en.md#install) (build and numpy). Then, in the KouRoute folder:
 
 ```
-python3 kouroute route examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/kouesc_hard/kouesc_hard.json
+venv/bin/python kouroute route examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/kouesc_hard/kouesc_hard.json -o out/kouesc_hard_routed.kicad_pcb
 ```
+
+The result appears in the folder `out`.
 
 ## Result
 
-Run on 26 December 2026 with KiCad 7.0.11 (Ubuntu 24.04, 4 cores). Not tried with KiCad 10 or 11 yet.
+Run on 26 December 2026. With every version, 499 open connections became 0, with 0 DRC errors.
 
-- **Open connections**: 499 before, 0 after
-- **DRC errors**: 0. Of the 223 warnings, 199 say that a footprint library is missing and 24 that silkscreen overlaps copper.
-- **Tracks and vias**: 7309 tracks, 750 vias
-- **Time**: about 6 min 50 s
+| KiCad | Computer | Tracks | Vias | Warnings | Time |
+|---|---|---|---|---|---|
+| 11.0.0 development build (nightly of 25 December) | Mac Studio (M3 Ultra) | 7493 | 754 | 398 | 268 s |
+| 10.0.9 | Mac Studio (M3 Ultra) | 7493 | 754 | 398 | 269 s |
+| 10.0.8 | Linux, 4 cores | 7428 | 756 | 398 | 399 s |
+| 9.0.8 | Linux, 4 cores | 7428 | 756 | 223 | 401 s |
+| 8.0.8 | Linux, 4 cores | 7428 | 756 | 223 | 404 s |
+| 7.0.11 | Linux, 4 cores | 7309 | 750 | 223 | 406 s |
 
+- The picture and `result.json` are from the run with 7.0.11.
+- 199 of the warnings say that a footprint library is missing; the rest say that silkscreen overlaps copper. Both come from the placement, not from the routing.
 - The search stops on a time limit, so the tracks, and even the number of open connections, can differ between runs and computers.
 - The settings allow vias in pads (`via_in_pad`). To build such a board, those vias must be filled and capped.
+- **Large pads without vias**: about half of the 48 pads of 1.5 mm square or more have no via in them. The DRC does not object, but this is not enough for heat or high current.
 
 ## What is missing
 

@@ -49,7 +49,7 @@ What to check:
 
 Your original `.kicad_pcb` does not change; KouRoute refuses to save under the name of the input board. An AI can make mistakes, so always check the board yourself before ordering it.
 
-The steps written for the AI are in [AGENTS.md](AGENTS.md). This was tried with Claude Code and the four-layer demo board, from getting KouRoute to the final report (Ubuntu 24.04, KiCad 7.0.11). Other AIs have not been tried yet.
+The steps written for the AI are in [AGENTS.md](AGENTS.md). This was tried with Claude Code and the four-layer demo board, from getting KouRoute to the final report (Ubuntu 24.04, KiCad 7.0.11). The commands in the steps also run with KiCad 8 to 11. Other AIs have not been tried yet.
 
 ## What it does
 
@@ -89,15 +89,16 @@ As of 26 December 2026:
 
 | KiCad | DRC and zone filling | Tested |
 |---|---|---|
-| 11 development build (nightly of 25 December 2026, `11.0.0-rc1-489-ged28852a11`) | `kicad-cli` | macOS 27: self-tests and both demo boards, from start to end. RC1 itself and the final release have not been tried |
-| 10 (latest stable; [10.0.9 was released on 12 December 2026](https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/)) | `kicad-cli` | 10.0.9 on macOS 27: self-tests and both demo boards, from start to end |
-| 8, 9 | `pcbnew` | Not tried |
-| 7 | `pcbnew` | 7.0.11 on Ubuntu 24.04: both demo boards and the hard KouESC example, from start to end |
+| 11 development build (nightly of 25 December 2026, `11.0.0-rc1-489-ged28852a11`) | `kicad-cli` | macOS 27: both demo boards and the hard KouESC example. RC1 itself and the final release have not been tried |
+| 10 (latest stable; [10.0.9 was released on 12 December 2026](https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/)) | `kicad-cli` | 10.0.9 (macOS 27) and 10.0.8 (Ubuntu 27.04, in development): both demo boards and the hard KouESC example |
+| 9 | `pcbnew` | 9.0.8 (Ubuntu 26.04): both demo boards and the hard KouESC example |
+| 8 | `pcbnew` | 8.0.8 (Ubuntu 25.04): both demo boards and the hard KouESC example |
+| 7 | `pcbnew` | 7.0.11 (Ubuntu 24.04): both demo boards and the hard KouESC example |
 
-- With 7, 10 and 11 alike, both demo boards end with nothing open, no DRC errors, and the same number of tracks and vias. The hard KouESC example has not been tried with 10 or 11.
+- With every version in the table, all three boards ran from start to end and finished with nothing open and no DRC errors.
 - KiCad 11 was installed next to 10, in a different place. In that case, set `KICAD_CLI` to the `kicad-cli` of 11; otherwise the 10 in the usual place is used.
 - The `pcbnew` Python module is [planned to be removed in KiCad 11](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/). KouRoute therefore reads and writes the board file itself, and does not use `pcbnew` from KiCad 10 on.
-- Windows, and KiCad 10 or 11 on Linux, have not been tried. Reports are welcome, whether it worked or not.
+- Windows, and KiCad 11 on Linux, have not been tried. Reports are welcome, whether it worked or not.
 
 ## Use
 
@@ -186,11 +187,11 @@ All numbers are counted by KiCad's DRC.
 |---|---|---|---|---|---|
 | `demo_2layer` (30×22 mm) | 2 | 17 | 31→0 | 0 | about 1 s |
 | `demo_4layer` (34×26 mm) | 4 | 47 | 116→0 | 0 | about 4 s |
-| [Hard example `kouesc_hard`](examples/kouesc_hard/README.en.md) (45×61.5 mm, placement of a controller for four motors) | 6 | 191 | 499→0 | 0 | about 6 min 50 s |
+| [Hard example `kouesc_hard`](examples/kouesc_hard/README.en.md) (45×61.5 mm, placement of a controller for four motors) | 6 | 191 | 499→0 | 0 | about 4.5 to 7 min |
 
 > **`kouesc_hard` is untested and is not manufacturing data.** It is the placement of KouESC, a board the author is still designing, with its tracks and copper areas removed. The high-current copper is missing. Do not order it, and do not connect a motor or a battery to it.
 
-- These numbers are from KiCad 7.0.11. The KouESC placement had been improved while routing with an earlier version.
+- Times depend on the computer. Those of the demos are from KiCad 7.0.11, that of `kouesc_hard` is the range over KiCad 7 to 11. The KouESC placement had been improved while routing with an earlier version.
 - An earlier version of KouRoute was used to design the author's flight controller KouFC (4 layers) and KouESC (6 layers). Both ended with nothing open and no DRC errors, but some parts were moved and some connections were fixed one by one on the way.
 - An attempt to route KouESC on 4 layers stopped with 28 connections open, so it was changed to 6.
 - **None of these boards has been built and powered yet.** They are checked up to DRC only.
@@ -199,7 +200,7 @@ All numbers are counted by KiCad's DRC.
 
 - No differential pairs and no length matching. Route fast signals such as USB or camera lines by hand and keep them with `--keep-tracks`.
 - Current is not considered. Make high-current paths first, with zones or wide tracks.
-- No heat or ground vias are added to large pads, such as those under ICs (except with `via_in_pad`). Place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
+- No vias for heat or high current are added to large pads, such as those under ICs. Even with `via_in_pad`, such a pad may get no via at all. Place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - Parts are not moved. When open connections stop falling, moving parts in the crowded area helps more than running longer.
 - Through vias only.
 - Tracks sit on the 0.05 mm grid.

@@ -6,3 +6,6 @@ __pycache__/
 *-backups/
 fp-info-cache
 venv/
+out/
+*_routed.*
+*_routed_*

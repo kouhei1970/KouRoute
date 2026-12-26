@@ -56,7 +56,7 @@ Ask only what the person has not told you and the board does not show:
 - Which nets should be a plane, and on which layer? (Usual for four layers: GND on `In1.Cu`.) Should the free space on the outer layers be filled with GND after routing (`pours`)?
 - Which nets carry high current? KouRoute does not calculate current. Widths have to come from the person, and large currents need zones or wide tracks made in KiCad first.
 - Are there fast signals or differential pairs (USB, camera, RF)? KouRoute does not match lengths. They should be drawn by hand first and kept with `--keep-tracks`.
-- Are there large pads for heat or ground, such as the one under a QFN? KouRoute puts no vias in them unless `via_in_pad` is on, which needs filled and capped vias at the board house. Without that, such a pad may end up joined by one thin track, and the DRC does not object. The person can put vias there in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
+- Are there large pads for heat or ground, such as the one under a QFN? KouRoute adds no vias for heat or current. Such a pad may end up joined by one thin track, and the DRC does not object. `via_in_pad` allows vias in pads (the board house must fill and cap them), but does not make sure that a large pad gets any. The person can put vias there in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - If tracks are already drawn: keep them (`--keep-tracks`) or route them again?
 
 ## 4. Route
