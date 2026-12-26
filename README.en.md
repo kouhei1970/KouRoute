@@ -10,11 +10,46 @@ Making a board in KiCad goes in this order: draw the schematic, place the parts 
 2. **Run KouRoute.** Run one command with that file. KouRoute draws the tracks and then runs KiCad's DRC, the check for tracks that are too close, pads that are not joined, and so on.
 3. **Check the result in KiCad.** The routed board is a separate, new file. Open it in KiCad, look at it, and correct it by hand where needed. Your original file does not change.
 
-If you are new to this, start with the [demo boards](#use) that come with KouRoute. What to do in KiCad before you use your own board is under [For your own board](#for-your-own-board).
+There are two ways to use it. The recommended one is to [let an AI do it](#let-an-ai-do-it-recommended), from getting KouRoute to routing the board. [Typing the commands yourself](#install) is described below that.
 
 ![The four-layer demo after routing](docs/images/demo_4layer.svg)
 
 The demo board (34×26 mm, 4 layers, 47 nets) goes from 116 open connections to 0, with 0 DRC errors, in about 4 seconds including DRC.
+
+## Let an AI do it (recommended)
+
+An AI that can read files and run commands on your computer, such as Claude Code, can do the routing work for you. You prepare the board before, and check the result after.
+
+1. **You: place the parts in KiCad.** Do steps 1 to 5 of [For your own board](#for-your-own-board) and save.
+2. **You: ask the AI.** Open the AI on the computer that has KiCad, and give it the text below with the parts in `[ ]` filled in.
+3. **The AI: routes the board.** It gets KouRoute, tries it on the demo boards, writes the settings file, routes, and runs the DRC. It may ask you questions, or whether it may install something; read what it asks and answer.
+4. **You: check the result in KiCad.** Open the new `_routed.kicad_pcb` and go through "What to check" below.
+
+Text to give to the AI:
+
+```
+I have a KiCad board with its parts already placed. Please route it with KouRoute.
+
+- Board: [path of the .kicad_pcb file]
+- KouRoute: get https://github.com/kouhei1970/KouRoute and follow the steps in its AGENTS.md.
+- Wishes: [for example: GND as a plane on the first inner layer, power tracks 0.5 mm wide; or "none"]
+- Do not change the original board file. Put the result in a new file.
+- Do not move parts or change the design rules.
+- If anything is unclear, ask me before you start routing.
+- When you are done, tell me how many connections are open, how many errors there are, and what I should check in KiCad.
+```
+
+What to check:
+
+- **Connections and spacing**: run **Inspect → Design Rules Checker** in KiCad again, and see that nothing is unrouted and there are no errors.
+- **Power tracks**: are they wide enough for the current? Neither KouRoute nor the AI guarantees that.
+- **Large pads**: a pad for heat or ground, such as the one under an IC, may be joined by a single thin track, and the DRC does not object. Add vias where needed.
+- **Fast signals**: do USB, camera and similar lines take a detour, and do the two lines of a pair match?
+- **Everything else**: show one layer at a time and look for anything odd.
+
+Your original `.kicad_pcb` does not change; KouRoute refuses to save under the name of the input board. An AI can make mistakes, so always check the board yourself before ordering it.
+
+The steps written for the AI are in [AGENTS.md](AGENTS.md). This was tried with Claude Code and the four-layer demo board, from getting KouRoute to the final report (Ubuntu 24.04, KiCad 7.0.11). Other AIs have not been tried yet.
 
 ## What it does
 
@@ -25,6 +60,8 @@ The demo board (34×26 mm, 4 layers, 47 nets) goes from 116 open connections to 
 - **Reads the outline, layers, net classes and spacing from the `.kicad_pcb` and `.kicad_pro`**; a settings file only holds what you want to change
 
 ## Install
+
+From here on, this is about typing the commands yourself.
 
 You need:
 
@@ -162,6 +199,7 @@ All numbers are counted by KiCad's DRC.
 
 - No differential pairs and no length matching. Route fast signals such as USB or camera lines by hand and keep them with `--keep-tracks`.
 - Current is not considered. Make high-current paths first, with zones or wide tracks.
+- No heat or ground vias are added to large pads, such as those under ICs (except with `via_in_pad`). Place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - Parts are not moved. When open connections stop falling, moving parts in the crowded area helps more than running longer.
 - Through vias only.
 - Tracks sit on the 0.05 mm grid.
