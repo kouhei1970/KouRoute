@@ -4,7 +4,7 @@
 
 A small tool that routes KiCad boards for you.
 
-Making a board in KiCad goes in this order: draw the schematic, place the parts on the board, and join the parts with copper tracks (routing). KouRoute does the last step. Since 0.2.0 it can also [place the small parts](#let-it-place-the-small-parts-too) before that, and since 0.4.0 [ICs and transistors as well](#let-it-place-ics-and-transistors-too).
+Making a board in KiCad goes in this order: draw the schematic, place the parts on the board, and join the parts with copper tracks (routing). KouRoute does the last step. Since 0.2.0 it can also [place the small parts](#let-it-place-the-small-parts-too) before that, since 0.4.0 [ICs and transistors as well](#let-it-place-ics-and-transistors-too), and since 0.5.0 [parts that are not placed yet](#everything-from-placing-the-parts-to-routing).
 
 1. **Prepare the board in KiCad.** Place the parts, draw the outline of the board, and save. Thin lines (the ratsnest) show which pads still have to be joined. The board is in the file whose name ends in `.kicad_pcb`.
 2. **Run KouRoute.** Run one command with that file. KouRoute draws the tracks and then runs KiCad's DRC, the check for tracks that are too close, pads that are not joined, and so on.
@@ -18,7 +18,45 @@ The demo board (34×26 mm, 4 layers, 47 nets) goes from 116 open connections to 
 
 ## Let an AI do it (recommended)
 
-An AI that can read files and run commands on your computer, such as Claude Code, can do the routing work for you. You prepare the board before, and check the result after.
+An AI that can read files and run commands on your computer, such as Claude Code, can do the work for you. Choose how much it does:
+
+- [Everything, from placing the parts to routing](#everything-from-placing-the-parts-to-routing): you draw the outline and say where you want the connectors.
+- [Routing only](#routing-only): you place the parts.
+
+### Everything, from placing the parts to routing
+
+The AI decides where every part goes, connectors and mounting holes included.
+
+1. **You: load the schematic into the board.** In KiCad's PCB editor, run **Tools → Update PCB from Schematic**. The parts can stay in the heap in which KiCad drops them.
+2. **You: draw the outline** as a closed line on `Edge.Cuts`. Under **File → Board Setup**, set the number of layers and the design rules of your board house (smallest width and spacing), and save.
+3. **You: flip the parts that go on the back.** Select them and press F. Neither the AI nor KouRoute changes the side of a part.
+4. **You: ask the AI.** Give it the text below with the parts in `[ ]` filled in.
+5. **The AI: places and routes.** It reads the circuit, chooses places for the connectors and which parts belong together, looks at the picture of the placement and improves it, then routes.
+6. **You: check the result in KiCad** with "What to check" below.
+
+![The parts of the demo as the AI placed them; front above, back below](docs/images/placement_all.svg)
+
+The parts of the demo, which had been in a heap beside the outline, as the AI placed them. The only wishes were J1 at the bottom and J2 at the top.
+
+Text to give to the AI:
+
+```
+I have a KiCad board with an outline, but its parts are not placed yet.
+Please do everything with KouRoute, from placing the parts to routing.
+
+- Board: [path of the .kicad_pcb file] (the schematic is in the same folder)
+- KouRoute: get https://github.com/kouhei1970/KouRoute and follow the steps in its AGENTS.md for "Place everything, then route".
+- Connectors and holes: [for example: USB on the left edge, motor pads on the right, holes in the corners; or "you decide"]
+- High current: [for example: the motor lines carry 3 A, copper 2 mm wide; or "none"]
+- Other wishes: [for example: GND as a plane on the first inner layer, the sensor in the middle; or "none"]
+- Do not change the original board file. Put the results in new files. Do not change the design rules or the side of any part.
+- Ask me everything you need to know at once, before you start. After that, decide yourself and go on to the end.
+- When you are done, show me the pictures of the placement and of the tracks, and tell me what you decided yourself, how many connections are open, how many errors there are, and what I should check in KiCad.
+```
+
+### Routing only
+
+You prepare the board before, and check the result after.
 
 1. **You: place the parts in KiCad.** Do steps 1 to 5 of [For your own board](#for-your-own-board) and save.
 2. **You: ask the AI.** Open the AI on the computer that has KiCad, and give it the text below with the parts in `[ ]` filled in.
@@ -39,8 +77,9 @@ I have a KiCad board with its parts already placed. Please route it with KouRout
 - When you are done, tell me how many connections are open, how many errors there are, and what I should check in KiCad.
 ```
 
-What to check:
+### What to check
 
+- **Places of the parts** (if the AI placed them): do the connectors face the right way, and is there room for plugs and screwdrivers? Look closely at parts that get hot, switching regulators, antennas and sensors. KouRoute knows nothing about noise or heat.
 - **Connections and spacing**: run **Inspect → Design Rules Checker** in KiCad again, and see that nothing is unrouted and there are no errors.
 - **Power tracks**: are they wide enough for the current? Neither KouRoute nor the AI guarantees that.
 - **Large pads**: a pad for heat or ground, such as the one under an IC, may be joined by a single thin track, and the DRC does not object. Add vias where needed.
@@ -49,14 +88,14 @@ What to check:
 
 Your original `.kicad_pcb` does not change; KouRoute refuses to save under the name of the input board. An AI can make mistakes, so always check the board yourself before ordering it.
 
-The steps written for the AI are in [AGENTS.md](AGENTS.md). This was tried with Claude Code and the four-layer demo board, from getting KouRoute to the final report (Ubuntu 24.04, KiCad 7.0.11). The commands in the steps also run with KiCad 8 to 11. Other AIs have not been tried yet.
+The steps written for the AI are in [AGENTS.md](AGENTS.md). "Routing only" was tried with Claude Code and the four-layer demo board, from getting KouRoute to the final report (Ubuntu 24.04, KiCad 7.0.11). "Everything" was tried with the same demo, its parts in a heap beside the outline, by giving it to a Claude agent with KouRoute already downloaded. It chose the places of the connectors and holes too, and ended with nothing open and no DRC errors. That is one board of 34 × 26 mm with 37 parts, and a person still had to check things such as the direction of the connectors. The commands in the steps also run with KiCad 8 to 11. Other AIs have not been tried yet.
 
 ## What it does
 
 - **Routes** every net with negotiated congestion (PathFinder) and A* search
 - **Drops plane nets** such as GND to an inner plane through a via next to each pad
 - **Checks and repairs**: runs KiCad's DRC, removes only the tracks that break a rule, and routes those again
-- **Places parts** (optional): moves capacitors and resistors to where the board is easier to route, and ICs and transistors too if you ask for it. Connectors, and the side each part is on, are up to you
+- **Places parts** (optional): moves capacitors and resistors to where the board is easier to route, and ICs and transistors too if you ask for it. Connectors and holes go to the coordinates you give; the side each part is on is up to you
 - **Continues a partly routed board** with `--keep-tracks`
 - **Reads the outline, layers, net classes and spacing from the `.kicad_pcb` and `.kicad_pro`**; a settings file only holds what you want to change
 
@@ -97,7 +136,7 @@ As of 26 December 2026:
 | 7 | `pcbnew` | 7.0.11 (Ubuntu 24.04): both demo boards and the hard KouESC example |
 
 - With every version in the table, all three boards ran from start to end and finished with nothing open and no DRC errors. The table is about routing (`route`).
-- Placement (`place`) was tried only with KiCad 10.0.8 and 7.0.11 on Linux. The way KiCad 11 writes places is covered by a small test file.
+- Placement (`place`) was tried with KiCad 7.0.11, 8.0.8, 9.0.8 and 10.0.8 on Linux: the four-layer demo placed anew, the same demo starting with its parts in a heap, and the hard KouESC example as placed by `place` were all routed to nothing open and no DRC errors in every version. Placement has not been tried on macOS or with KiCad 11 yet. The way KiCad 11 writes places is covered by a small test file.
 - KiCad 11 was installed next to 10, in a different place. In that case, set `KICAD_CLI` to the `kicad-cli` of 11; otherwise the 10 in the usual place is used.
 - The `pcbnew` Python module is [planned to be removed in KiCad 11](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/). KouRoute therefore reads and writes the board file itself, and does not use `pcbnew` from KiCad 10 on.
 - Windows, and KiCad 11 on Linux, have not been tried. Reports are welcome, whether it worked or not.
@@ -190,7 +229,8 @@ python3 kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/ko
 
 ![KouESC before and after, with FETs and ICs placed too](docs/images/placement_large.svg)
 
-- **Yours to decide**: where connectors, mounting holes and pads for wires are, and the side of every part. None of these change.
+- **Yours to decide**: where connectors, mounting holes and pads for wires are, and the side of every part. Set the places in KiCad, or give coordinates with `at` in the settings.
+- **Parts that are not placed yet** may stay in the heap beside the outline. If a part there is in none of `parts`, `large` and `at`, KouRoute stops and names it.
 - **Write the rules of your circuit into the settings.** KouRoute does not understand the circuit; without rules it only sees what is connected to what.
 
 ```json
@@ -209,6 +249,7 @@ python3 kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/ko
 ```
 
 - `large`: large parts that may move
+- `at`: parts with a set place, e.g. `[{"part": "J1", "x": 17, "y": 24.4, "angle": 90}]`; the coordinates are the middle of the part
 - `near`: parts that belong together; a larger `weight` makes a goal win over others
 - `apart`: parts to keep away from each other
 - `short`: nets that should be especially short
@@ -219,6 +260,7 @@ All of these are goals. Only overlaps and the smallest gap are hard rules. The [
 Other commands:
 
 ```
+python3 kouroute parts BOARD.kicad_pcb            # list the parts: value, size, place, nets
 python3 kouroute drc BOARD.kicad_pcb              # DRC only
 python3 kouroute render BOARD.kicad_pcb OUT.svg   # picture only
 ```

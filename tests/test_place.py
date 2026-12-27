@@ -4,6 +4,7 @@ usage: python3 tests/test_place.py   (needs numpy and the built pfr and kpl)
 """
 import contextlib
 import io
+import json
 import math
 import os
 import sys
@@ -201,8 +202,40 @@ def test_tracks(d):
     assert "must not overwrite" in str(run("place", path, "-o", path)[0])
 
 
+def test_heap(d):
+    """A board as it is after "Update PCB from Schematic": every part in a heap beside the outline"""
+    heap, cfgfile, out = os.path.join(d, "heap.kicad_pcb"), os.path.join(d, "heap.json"), os.path.join(d, "out.kicad_pcb")
+    b = Board(DEMO + ".kicad_pcb")
+    everything = place.parts(b)
+    places = {p.ref: p.mid for p in everything}
+    for p in everything:
+        p.rot = 0
+    place.write(b, everything, [(60 + 12 * (i % 6), 10 + 9 * (i // 6), 0) for i in range(len(everything))], heap)
+    assert all(place.beside(Board(heap), p) for p in place.parts(Board(heap)))
+    with open(DEMO + ".json") as f:
+        cfg = json.load(f)
+    cfg["place"] = {"parts": ["C*", "R*", "D*"], "large": ["U*", "Y*"]}
+    with open(cfgfile, "w") as f:
+        json.dump(cfg, f)
+    code, text = run("place", heap, "-c", cfgfile, "-o", out, "--seeds", 2, "--moves", 6000)
+    assert "J1" in str(code) and "beside the board" in str(code), (code, text)
+    cfg["place"]["at"] = [dict(part="J1", x=17, y=24.4), dict(part="J2", x=12, y=1.6), dict(part="J3", x=32.3, y=19, angle=90),
+                          dict(part="J4", x=0.5, y=14, angle=270)] + [dict(part=h, x=places[h][0], y=places[h][1]) for h in ("H1", "H2")]
+    with open(cfgfile, "w") as f:
+        json.dump(cfg, f)
+    code, text = run("place", heap, "-c", cfgfile, "-o", out, "--seeds", 2, "--moves", 6000)
+    assert not code and "J4 reaches 0.5 mm over the edge" in text, text
+    now = {p.ref: p for p in place.parts(Board(out))}
+    assert not any(place.beside(Board(out), p) for p in now.values())
+    for r in cfg["place"]["at"]:
+        p = now[r["part"]]
+        assert math.hypot(p.mid[0] - r["x"], p.mid[1] - r["y"]) < 0.001 and (p.a - r.get("angle", 0)) % 360 == 0, r
+    code, text = run("parts", heap)
+    assert not code and text.count("BESIDE THE BOARD") == len(everything), text
+
+
 if __name__ == "__main__":
-    for test in (test_demo, test_mirror, test_large, test_wide, test_joined, test_partners, test_formats, test_tracks):
+    for test in (test_heap, test_demo, test_mirror, test_large, test_wide, test_joined, test_partners, test_formats, test_tracks):
         with tempfile.TemporaryDirectory() as tmp:
             test(tmp)
     print("ok: placement, large parts, mirrored parts, formats of KiCad 10 and 11")

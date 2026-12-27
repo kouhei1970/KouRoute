@@ -161,8 +161,8 @@ def main(argv=None):
     r.add_argument("--keep-tracks", action="store_true", help="keep the tracks and vias already on the board as fixed copper")
     r.add_argument("--no-render", action="store_true", help="do not draw the SVG")
     r.add_argument("-v", "--verbose", action="store_true", help="show every iteration of the router")
-    q = sub.add_parser("place", help="place the small two-pad parts, everything else stays; then use route")
-    q.add_argument("board", help=".kicad_pcb with every part inside the outline")
+    q = sub.add_parser("place", help="place the parts that the settings name, everything else stays; then use route")
+    q.add_argument("board", help=".kicad_pcb with a closed outline; parts still beside it are fine if the settings place them")
     q.add_argument("-c", "--config", help="settings file (JSON), the same one as for route")
     q.add_argument("-o", "--output", help="new board; default BOARD_placed.kicad_pcb")
     q.add_argument("--drop-tracks", action="store_true", help="leave the tracks and vias of the board out of the new one")
@@ -171,6 +171,9 @@ def main(argv=None):
     q.add_argument("--moves", type=int, default=0, help="steps per placement; default 1000 per part or group, at least 20000")
     q.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many to work on at the same time")
     q.add_argument("--no-render", action="store_true", help="do not draw the SVG")
+    t = sub.add_parser("parts", help="list the parts: reference, value, footprint, side, size and place of the middle, nets")
+    t.add_argument("board")
+    t.add_argument("--pads", action="store_true", help="also every pad with its place and net")
     d = sub.add_parser("drc", help="run KiCad's DRC and print a summary")
     d.add_argument("board")
     p = sub.add_parser("render", help="draw every copper layer side by side as SVG")
@@ -184,7 +187,13 @@ def main(argv=None):
         if a.cmd == "place":
             from .place import cmd_place
             return cmd_place(a, config.load(a.config))
-        if a.cmd == "drc":
+        if a.cmd == "parts":
+            from .place import listing
+            b = Board(a.board)
+            xs, ys = zip(*[v for o in b.outlines for v in o])
+            print("board x %.2f to %.2f, y %.2f to %.2f mm (y goes down), copper %s" % (min(xs), max(xs), min(ys), max(ys), " ".join(b.copper)))
+            print("\n".join(listing(b, a.pads)))
+        elif a.cmd == "drc":
             print(json.dumps(drc.summary(KiCad().check(a.board, os.path.splitext(a.board)[0] + "_drc.json")), indent=1))
         else:
             render(Board(a.board), a.svg, a.title)

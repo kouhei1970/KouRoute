@@ -97,6 +97,70 @@ def movable(p, o):
     return "small" if small else "large"
 
 
+def put(b, o, path):
+    """The board with the parts of "at" in their places, and what is wrong with them"""
+    everything, poses, chosen = parts(b), [], []
+    for r in o["at"]:
+        found = [p for p in everything if p.ref == r["part"]]
+        if len(found) != 1:
+            sys.exit('"at": %s part has the reference %s' % ("no" if not found else "more than one", r["part"]))
+        p = found[0]
+        if p.node.flag("locked"):
+            sys.exit('"at": %s is locked in KiCad, so it stays where it is' % p.ref)
+        if any(p is q for q in chosen):
+            sys.exit('"at" names %s twice' % p.ref)
+        if p.node.get("zone") is not None:
+            sys.exit('"at": %s has a zone of its own; move it in KiCad' % p.ref)
+        chosen.append(p)
+        poses.append((float(r["x"]), float(r["y"]), int(round(r.get("angle", 0) / 90)) % 4))
+    write(b, chosen, poses, path)
+
+
+def beside(b, p):
+    """Is this part still next to the board, as after "Update PCB from Schematic"?"""
+    return bool(p.pads) and not any(G.inside(q.x, q.y, o) for q in p.pads for o in b.outlines)
+
+
+def clashes(b, refs):
+    """What the person or the AI should know about the parts that "at" has put somewhere"""
+    def box(p):
+        w, h = p.box if round(p.a / 90) % 2 == 0 else p.box[::-1]
+        return p.mid[0] - w / 2, p.mid[1] - h / 2, p.mid[0] + w / 2, p.mid[1] + h / 2
+    everything, out = parts(b), []
+    edge = [f([v[i] for o in b.outlines for v in o]) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1))]
+    for p in everything:
+        if p.ref not in refs:
+            continue
+        x1, y1, x2, y2 = box(p)
+        over = max(edge[0] - x1, edge[1] - y1, x2 - edge[2], y2 - edge[3])
+        if over > 0.01:
+            out.append("%s reaches %.1f mm over the edge of the board" % (p.ref, over))
+        for q in everything:
+            if q is not p and not beside(b, q) and (q.ref not in refs or q.ref > p.ref):
+                u1, v1, u2, v2 = box(q)
+                if (q.side == p.side or any(t.drill for t in p.pads + q.pads)) and min(x2, u2) - max(x1, u1) > 0.01 and min(y2, v2) - max(y1, v1) > 0.01:
+                    out.append("%s and %s overlap" % (p.ref, q.ref))
+    return out
+
+
+def listing(b, pads=False):
+    """Every part in one line, for choosing places and writing settings; with pads, the place and net of each pad too"""
+    out = []
+    for p in sorted(parts(b), key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p.ref)]):
+        value = next((t[2] for t in p.node.all("property") if t[1] == "Value"), "") or next((t[2] for t in p.node.all("fp_text") if t[1] == "value"), "")
+        nets = sorted({q.net for q in p.pads if q.net})
+        out.append("%-6s %-16s %-36s %s %5.1f x %-5.1f at (%.2f, %.2f) %3g deg%s%s  %d pads%s: %s" % (
+            p.ref, value, p.name, "FB"[p.side], *p.box, *p.mid, p.a % 360, " locked" * bool(p.node.flag("locked")), " BESIDE THE BOARD" * beside(b, p),
+            len(p.pads), " (drilled)" * any(q.drill for q in p.pads),  " ".join(nets)))
+        out += ["         pad %-4s (%.2f, %.2f) %s" % (n[1], q.x, q.y, q.net or "-") for n, q in zip(p.node.all("pad"), p.pads)] * pads
+    count = {}
+    for q in b.pads:
+        if q.net and not q.net.rsplit("/", 1)[-1].startswith("unconnected-"):
+            count[q.net] = count.get(q.net, 0) + 1
+    alone = sorted(n for n, k in count.items() if k == 1)
+    return out + ["nets with only one pad, which lead nowhere: " + " ".join(alone)] * bool(alone)
+
+
 def pins_out(p, moves=False):
     """ICs and connectors: their pins need room in front of them, and their supply pins a capacitor.  Among parts that stay,
     any with many pads counts.  A power transistor has many pads but few nets, and if it moves, others may come close to it."""
@@ -127,6 +191,10 @@ def problem(b, cfg, work):
     for p in rest:
         if why[id(p)]:
             print("    %s stays: it %s" % (p.ref or p.name, why[id(p)]))
+    lost = [p.ref or p.name for p in rest if beside(b, p)]
+    if lost:
+        sys.exit("these parts stand beside the board, and nothing says where they go: %s\n"
+                 'Give each a place with "at", or name it under "parts" or "large" so that it is placed.' % ", ".join(lost))
     if not mov:
         sys.exit('no part to place: "parts" in the "place" settings names footprints or references, such as ["*_0402*", "R*"]')
     xs, ys = zip(*[q for poly in b.outlines for q in poly])
@@ -500,7 +568,18 @@ def cmd_place(a, cfg):
     if b.tracks and not a.drop_tracks:
         sys.exit("the board has %d tracks and vias, which do not fit any more once parts move.\n"
                  "Place first and draw tracks afterwards, or add --drop-tracks to leave them out of the new board." % len(b.tracks))
+    if cfg["place"]["at"]:                          # connectors, holes and whatever else has a set place
+        first = os.path.join(work, "at.kicad_pcb")
+        os.makedirs(work, exist_ok=True)
+        put(b, cfg["place"], first)
+        copy_rules(src, first)
+        b = Board(first)
+        print("parts put where the settings say: %d" % len(cfg["place"]["at"]))
     mov, info = problem(b, cfg, work)
+    placed_at = {r["part"] for r in cfg["place"]["at"]}
+    heap = bool(placed_at) or any(beside(b, p) for p in mov)         # then there is no old placement to compare with
+    for line in clashes(b, placed_at):
+        print("    " + line)
     print("parts to place %(moving)d (%(large)d large, %(mirrored)d mirrored groups), parts that stay %(staying)d" % info, flush=True)
 
     def one(seed):
@@ -514,33 +593,35 @@ def cmd_place(a, cfg):
     copy_rules(src, start)
     with ThreadPoolExecutor(max(1, a.jobs)) as ex:
         res = list(ex.map(one, range(a.seed, a.seed + max(1, a.seeds))))
-        print("    now:    " + FIGURES % res[0]["now"])
+        if not heap:
+            print("    now:    " + FIGURES % res[0]["now"])
         for r in res:
             print("    seed %d: " % r["seed"] + FIGURES % r["new"], flush=True)
         def test(path):
             found = add_wide(path, cfg)
             return dict(trial(pfr, path, cfg, os.path.splitext(path)[0] + "_grid"), strips=found)
         good = [r for r in res if r["new"]["hard"] < 1e-6] or res
-        tests = list(ex.map(test, [start] + [r["path"] for r in good]))
+        tests = [None] * (heap > 0) + list(ex.map(test, [start] * (not heap) + [r["path"] for r in good]))
     print("trial routing, %d rounds (contested cells + connections without a way):" % ROUNDS)
-    print("    now %(contested)d+%(blocked)d" % tests[0] + "".join(", seed %d: %d+%d" % (r["seed"], t["contested"], t["blocked"]) for r, t in zip(good, tests[1:])))
-    if tests[0]["strips"]:
-        print("wide copper, %d strips (as wide as asked + narrower + not possible):" % len(tests[0]["strips"]))
-        print("    now " + ", ".join(("" if r is None else "seed %d: " % r["seed"]) + "%d+%d+%d" % wide.count(t["strips"]) for r, t in zip([None] + good, tests)))
+    rows = [("now" if r is None else "seed %d:" % r["seed"], t) for r, t in zip([None] + good, tests) if t]
+    print("    " + ", ".join("%s %d+%d" % (n, t["contested"], t["blocked"]) for n, t in rows))
+    if rows[-1][1]["strips"]:
+        print("wide copper, %d strips (as wide as asked + narrower + not possible):" % len(rows[-1][1]["strips"]))
+        print("    " + ", ".join("%s %d+%d+%d" % ((n,) + tuple(wide.count(t["strips"]))) for n, t in rows))
     best, test = min(zip(good, tests[1:]), key=lambda v: difficulty(v[1], v[0]["new"]))
     if os.path.dirname(out):
         os.makedirs(os.path.dirname(out), exist_ok=True)
     shutil.copyfile(best["path"], out)
     copy_rules(src, out)
     overlaps = best["new"]["hard"] > 1e-6
-    figures = [dict({k: v for k, v in r.items() if k in ("wire", "crossings", "decap", "near", "apart", "aligned", "parts")}, **t)
+    figures = [dict({k: v for k, v in r.items() if k in ("wire", "crossings", "decap", "near", "apart", "aligned", "parts")}, **t) if t else None
                for r, t in ((best["now"], tests[0]), (best["new"], test))]
     with open(stem + "_result.json", "w") as f:
         json.dump(dict(info, seed=best["seed"], overlaps=overlaps, before=figures[0], after=figures[1], version=__version__,
                        seconds=round(time.time() - t0, 1)), f, indent=1, ensure_ascii=False)
     if not a.no_render:
         old, new = Board(start), Board(out)
-        render_placement(b, parts(b), parts(new), {id(p.node) for p in mov}, stem + ".svg", [[z for z in v.zones if z.name == WIDE] for v in (old, new)])
+        render_placement(b, None if heap else parts(b), parts(new), [p.ref in placed_at or any(p.node is m.node for m in mov) for p in parts(b)], stem + ".svg", [[z for z in v.zones if z.name == WIDE] for v in (old, new)])
     print("\n%s\n  seed %d, %.0f s.  Look at %s, then run kouroute route." % (out, best["seed"], time.time() - t0, os.path.basename(stem) + ".svg"))
     far = too_far(parts(Board(out)), grounds(split_layers(b, cfg)[1]), cfg["place"])
     for d, goal, ref, other, net in far[:8]:
@@ -552,7 +633,7 @@ def cmd_place(a, cfg):
             print("  no room for wide copper on %s; it is left to the router" % s["net"])
         elif s["width"] < s["asked"] - 0.05:
             print("  the wide copper on %s narrows to %.1f mm; the goal was %g mm" % (s["net"], s["width"], s["asked"]))
-    if (test["blocked"], test["contested"]) > (tests[0]["blocked"], tests[0]["contested"]):
+    if tests[0] and (test["blocked"], test["contested"]) > (tests[0]["blocked"], tests[0]["contested"]):
         print("  note: the placement you had looks easier to route than this one")
     if overlaps:
         print("  some parts still overlap: there is not enough room for them")

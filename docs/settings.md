@@ -71,6 +71,7 @@
 |---|---|---|
 | `parts` | `["*[RCL]_0402*", "*[RCL]_0201*"]` | 動かす部品。フットプリントの名前か部品番号。パッドが2つの表面実装部品だけが対象で、KiCadでロックした部品は動かさない |
 | `large` | なし | 動かしてよい大きな部品。ICやFETなど、パッドがいくつあってもよい。フットプリントの名前か部品番号。例 `["U*", "Q*"]`。コネクタ、取り付け穴、線を付けるパッドは入れない |
+| `at` | なし | 決めた座標に置く部品。例 `[{"part": "J1", "x": 17, "y": 24.4, "angle": 90}]`。最初にそこへ置き、あとは動かさない。`x` と `y` は部品（コートヤード）の中央で、KiCadと同じ座標（下が正）。`angle` は90の倍数で、KiCadと同じく左回り。面は変わらない |
 | `stay` | なし | `parts` や `large` に合っても動かさない部品番号 |
 | `near` | 下の説明 | 近くに置く部品の組。書くと既定値と入れ替わる |
 | `apart` | なし | 離しておく部品の組。例 `[{"part": "L*", "from": "Y*", "mm": 5}]`。外形どうしの距離で、目標 |
@@ -156,6 +157,7 @@ These go inside `"place": { ... }`. Only `kouroute place` uses them; `route` doe
 |---|---|---|
 | `parts` | `["*[RCL]_0402*", "*[RCL]_0201*"]` | Parts to place, by footprint name or reference. Only surface-mount parts with two pads; parts locked in KiCad stay |
 | `large` | none | Large parts that may move: ICs, transistors and so on, with any number of pads, by footprint name or reference, e.g. `["U*", "Q*"]`. Leave out connectors, mounting holes and pads for wires |
+| `at` | none | Parts with a set place, e.g. `[{"part": "J1", "x": 17, "y": 24.4, "angle": 90}]`. They are put there first and then stay. `x` and `y` are the middle of the part (its courtyard) in KiCad's coordinates, y going down; `angle` is a multiple of 90, counterclockwise as in KiCad. The side does not change |
 | `stay` | none | References that stay although they match `parts` or `large` |
 | `near` | see below | Parts that belong close together; replaces the default list |
 | `apart` | none | Parts to keep away from each other, e.g. `[{"part": "L*", "from": "Y*", "mm": 5}]`; a goal, from courtyard to courtyard |

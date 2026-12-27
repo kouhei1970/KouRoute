@@ -28,6 +28,7 @@ DEFAULTS = {
     "place": {                   # used by "kouroute place" only
         "parts": ["*[RCL]_0402*", "*[RCL]_0201*"],      # footprint names or references; only parts with two pads
         "large": [],             # larger parts to place too, such as ["U*", "Q*", "L*"]; best leave connectors and holes to people
+        "at": [],                # [{"part": "J1", "x": 10, "y": 3, "angle": 90}]: put this part there first, with its middle on x, y
         "stay": [],              # references that stay where they are all the same
         "gap_mm": 0.2,           # smallest distance between two courtyards
         "ic_gap_mm": 0.6,        # the same next to ICs and connectors (5 pads or more), so that a via fits between
@@ -46,7 +47,7 @@ DEFAULTS = {
     },
     "pours": [],                 # after routing: [{"net": "GND", "layers": ["F.Cu", "B.Cu"]}]
 }
-WIDE_KEYS = {"nets", "parts", "width", "side", "clearance"}
+AT_KEYS, WIDE_KEYS = {"part", "x", "y", "angle"}, {"nets", "parts", "width", "side", "clearance"}
 NEAR_KEYS, APART_KEYS, SHORT_KEYS, KEEPOUT_KEYS = {"part", "to", "mm", "nets", "weight"}, {"part", "from", "mm"}, {"nets", "weight"}, {"side", "box"}
 RULE_KEYS = {"nets", "width", "retry_width", "clearance", "via", "drill"}
 POUR_KEYS = {"net", "layers", "clearance", "min_width", "priority", "pads"}
@@ -85,6 +86,10 @@ def load(path=None):
         _check(n, NEAR_KEYS, '"near"')
         if not {"part", "to", "mm"} <= set(n):
             raise ConfigError('every entry of "near" needs "part", "to" and "mm"')
+    for n in place.get("at", []):
+        _check(n, AT_KEYS, '"at"')
+        if not {"part", "x", "y"} <= set(n) or n.get("angle", 0) % 90:
+            raise ConfigError('every entry of "at" needs "part" (one reference), "x" and "y"; "angle" is a multiple of 90')
     for name, keys in (("apart", APART_KEYS), ("short", SHORT_KEYS)):
         for n in place.get(name, []):
             _check(n, keys, '"%s"' % name)
