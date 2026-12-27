@@ -50,6 +50,31 @@ Run on 26 December 2026. With every version, 499 open connections became 0, with
 - The settings allow vias in pads (`via_in_pad`). To build such a board, those vias must be filled and capped.
 - **Large pads without vias**: about half of the 48 pads of 1.5 mm square or more have no via in them. The DRC does not object, but this is not enough for heat or high current.
 
+## With the small parts placed anew
+
+You can also let `place` put the 211 capacitors and resistors of size 0402 somewhere else first.
+
+```
+venv/bin/python kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/kouesc_hard/kouesc_hard.json -o out/kouesc_placed.kicad_pcb
+venv/bin/python kouroute route out/kouesc_placed.kicad_pcb -c examples/kouesc_hard/kouesc_hard.json -o out/kouesc_placed_routed.kicad_pcb
+```
+
+Run on 27 December 2026 on Linux with 4 cores and KiCad 7.0.11. With 10.0.8 it also ended with nothing open and no errors (645 vias, 388 s).
+
+| | The author's placement | Small parts placed by `place` |
+|---|---|---|
+| Open connections / DRC errors | 0 / 0 | 0 / 0 |
+| Total track length | 3635 mm | 2924 mm (20% shorter) |
+| Vias | 765 | 645 (16% fewer) |
+| Time for routing | 460 s | 400 s (and 76 s for the placement) |
+| Supply pin of an IC to the nearest capacitor (median) | 6.4 mm | 3.2 mm |
+| Gate resistor to its transistor (median, largest) | 2.4 mm, 9.4 mm | 2.0 mm, 3.9 mm |
+
+- The picture of before and after is in the [README of KouRoute](../../README.en.md#let-it-place-the-small-parts-too).
+- The settings keep the four motor circuits mirrored, ask for gate resistors close to their transistors and bootstrap capacitors close to the drivers. A few parts still end up farther away than asked.
+- `keepouts` leaves the space of the wide copper from the transistors to the motor pads free.
+- Whether the placement is good electrically has not been checked.
+
 ## What is missing
 
 - **The high-current copper**: the wide areas from the battery to the FETs and on to the motors were removed. The 0.3 mm tracks in the result only show that the nets can be joined; they cannot carry motor current.

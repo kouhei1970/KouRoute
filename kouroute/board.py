@@ -169,7 +169,9 @@ class Board:
         x, y = G.rotate(x, y, a)
         return px + x, py + y
 
-    def _footprint(self, n, edge):
+    @staticmethod
+    def where(n):
+        """x, y and angle of a footprint"""
         t = n.get("transform")
         if t is not None:
             if any(abs(v - 1) > 1e-9 for v in t.nums("scale", [1, 1])):
@@ -177,7 +179,10 @@ class Board:
             at = t.nums("translate") + (t.nums("rotate") or [0])
         else:
             at = n.nums("at", [0, 0])
-        place = (at[0], at[1], at[2] if len(at) > 2 else 0.0)
+        return at[0], at[1], at[2] if len(at) > 2 else 0.0
+
+    def _footprint(self, n, edge):
+        place = self.where(n)
         for c in n[1:]:
             if not isinstance(c, Node) or not c:
                 continue

@@ -42,7 +42,23 @@ PathFinder [1] は順番の問題を避けるため、最初は重なりを許�
 
 合格の判断はいつもKiCadのDRCで、KouRouteの格子ではありません。
 
-## 4. `pfr` だけを使う
+## 4. 小さな部品を置く（`place.py`、`kpl.c`）
+
+`route` とは別の命令です。大きな部品は動かさず、パッドが2つの部品だけを置き直します。
+
+1. **焼きなまし法** [4]: 部品をばらばらに置いた所から始め、1つずつ動かす、回す、入れ替える、を数万回くり返します。はじめは悪くなる動きも受け入れ、だんだん厳しくします。鏡写しの部品は、1つの組として同時に動かすので、対称は崩れません。
+2. **点数**: 次のものを足し合わせ、小さいほどよい配置とします。
+   - 線の長さ（パッドを最短でつないだ木）と、線どうしの交差
+   - 1mm四方ごとの混み具合。通る線に加えて、パッドごとにビア1つ分の場所を数える
+   - ICの電源ピンから、いちばん近いコンデンサまでの距離
+   - `near` に書いた目標からの超過
+   - 部品どうしの隙間、ICのまわりの余裕。隣と縦か横にそろうと少し得をする
+3. **重なり**は、終わりに近づくほど強く罰します。最後に残ったものは、いちばん近い空き場所へ移します。
+4. **試し配線**: これを乱数を変えて6回行い、どれも0.1mmの粗い格子で8回だけ `pfr` に引かせます。取り合いのマスがいちばん少ない配置を選びます。道がまったくない配線と、`near` の目標からの超過も、マスに換算して足します。
+
+試し配線を入れたのは、線の長さと交差だけでは配線しやすさがわからなかったからです。難しい例では、線を26%、交差を62%減らした配置のほうが、部品がICのまわりに固まって、未接続が多く残りました。試し配線の数字も目安です。最後まで配線した結果の順と、いつも同じになるわけではありません。
+
+## 5. `pfr` だけを使う
 
 `pfr` はKiCadを知りません。入力の形式は [`src/pfr.c`](../src/pfr.c) の先頭と `read_problem()` に書いてあります。ほかのCADからも、同じ形のファイルを書けば使えます。
 
@@ -51,3 +67,4 @@ PathFinder [1] は順番の問題を避けるため、最初は重なりを許�
 1. L. McMurchie, C. Ebeling, "PathFinder: A Negotiation-Based Performance-Driven Router for FPGAs", FPGA '95, 1995. <https://doi.org/10.1145/201310.201328>
 2. P. E. Hart, N. J. Nilsson, B. Raphael, "A Formal Basis for the Heuristic Determination of Minimum Cost Paths", IEEE Transactions on Systems Science and Cybernetics, 4(2), 1968. <https://doi.org/10.1109/TSSC.1968.300136>
 3. C. Y. Lee, "An Algorithm for Path Connections and Its Applications", IRE Transactions on Electronic Computers, EC-10(3), 1961. <https://doi.org/10.1109/TEC.1961.5219222>
+4. S. Kirkpatrick, C. D. Gelatt, M. P. Vecchi, "Optimization by Simulated Annealing", Science, 220(4598), 1983. <https://doi.org/10.1126/science.220.4598.671>

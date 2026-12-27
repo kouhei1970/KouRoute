@@ -50,6 +50,31 @@ venv/bin/python kouroute route examples/kouesc_hard/kouesc_hard.kicad_pcb -c exa
 - パッドの中にビアを打つ設定（`via_in_pad`）です。実際に作るには、樹脂で埋めてめっきでふたをする加工が要ります。
 - **ビアのない大きなパッド**: 1.5mm角以上のパッド48個のうち、約半分にはビアが1つも入っていません。DRCではエラーになりませんが、放熱と大きな電流には足りません。
 
+## 小さな部品を置き直す
+
+0402のコンデンサと抵抗211個を `place` で置き直してから、配線することもできます。
+
+```
+venv/bin/python kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/kouesc_hard/kouesc_hard.json -o out/kouesc_placed.kicad_pcb
+venv/bin/python kouroute route out/kouesc_placed.kicad_pcb -c examples/kouesc_hard/kouesc_hard.json -o out/kouesc_placed_routed.kicad_pcb
+```
+
+2026年12月27日に、Linuxの4コアでKiCad 7.0.11を使って動かした結果です。10.0.8でも、未接続0・エラー0、ビア645、388秒でした。
+
+| | 作者の配置 | `place` で置き直した配置 |
+|---|---|---|
+| 未接続 / DRCエラー | 0 / 0 | 0 / 0 |
+| 線の合計 | 3635mm | 2924mm（20%短い） |
+| ビア | 765 | 645（16%少ない） |
+| 配線の時間 | 460秒 | 400秒（ほかに配置が76秒） |
+| ICの電源ピンから近いコンデンサまで（中央値） | 6.4mm | 3.2mm |
+| ゲート抵抗からFETまで（中央値、最大） | 2.4mm、9.4mm | 2.0mm、3.9mm |
+
+- 前と後の図は、[KouRouteのREADME](../../README.md#小さな部品の配置もまかせる)にあります。
+- 設定では、4つのモータ回路の対称を保ち、ゲート抵抗をFETの近くに、ブートストラップ用のコンデンサをドライバの近くに置くよう頼んでいます。目標より遠い部品も少し残ります。
+- FETからモータ用パッドへの広い銅箔の場所には、部品を置かないよう `keepouts` に書いてあります。
+- 電気的によい配置かどうかは、確かめていません。
+
 ## 入っていないもの
 
 - **大きな電流の通り道**: 電池からFET、FETからモータまでの広い銅箔は外してあります。結果の0.3mmの線は、つながりを確かめるためだけのもので、モータの電流は流せません。

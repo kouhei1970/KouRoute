@@ -1,12 +1,12 @@
 # Routing a board with KouRoute: steps for AI agents
 
-You were asked to route a KiCad board whose parts are already placed. Follow these steps in order. Talk to the person in their own language.
+You were asked to route a KiCad board whose parts are already placed. (If you were also asked to place the small parts, do step 3b as well.) Follow these steps in order. Talk to the person in their own language.
 Run every command from this folder (the KouRoute folder), and give the full path of the board where it says `BOARD`.
 
 ## Rules
 
 - Never change or overwrite the person's `.kicad_pcb` and `.kicad_pro`. Put every output in a new file.
-- Do not move parts, change the outline, or edit the design rules and net classes of the board. `net_rules` in the settings file only applies to this run: use it for widths the person gave you or agreed to, never for a spacing below the board's own rules.
+- Do not move parts (except in step 3b, when the person asked for it), change the outline, or edit the design rules and net classes of the board. `net_rules` in the settings file only applies to this run: use it for widths the person gave you or agreed to, never for a spacing below the board's own rules.
 - If you cannot get an answer to a question, keep the board's own values, go on, and list what you assumed in the report.
 - Ask before you install anything outside this folder (KiCad, a compiler, Python).
 - Report the numbers as they are. If connections are still open, say so. Do not order the board.
@@ -58,6 +58,25 @@ Ask only what the person has not told you and the board does not show:
 - Are there fast signals or differential pairs (USB, camera, RF)? KouRoute does not match lengths. They should be drawn by hand first and kept with `--keep-tracks`.
 - Are there large pads for heat or ground, such as the one under a QFN? KouRoute adds no vias for heat or current. Such a pad may end up joined by one thin track, and the DRC does not object. `via_in_pad` allows vias in pads (the board house must fill and cap them), but does not make sure that a large pad gets any. The person can put vias there in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - If tracks are already drawn: keep them (`--keep-tracks`) or route them again?
+
+## 3b. Only if the person asked you to place the small parts
+
+`kouroute place` moves parts with two pads (capacitors, resistors) and leaves the rest. It keeps every part on its side of the board. Ask, if it is not clear:
+
+- Which parts may move (`parts`), and which must stay (`stay`, or locked in KiCad)?
+- Which small parts belong next to another part (`near`)? Look at the schematic or the net names for gate resistors, bootstrap capacitors, feedback dividers, crystal load capacitors, sense resistors and terminations, propose a list, and let the person confirm it. KouRoute cannot tell what a part is for.
+- Is the board symmetric on purpose (`mirror`)?
+- If tracks are already drawn: may they be dropped (`--drop-tracks`)? They do not fit any more once parts move.
+
+```
+venv/bin/python kouroute place BOARD.kicad_pcb -c BOARD.kouroute.json -o BOARD_placed.kicad_pcb
+```
+
+The keys go under `"place"` in the settings file of step 4 ([docs/settings.md](docs/settings.md#placement)). Then:
+
+- Look at `BOARD_placed.svg` (now on the left, new on the right) and show it to the person **before** routing. The decision is theirs.
+- "the placement you had looks easier to route" means what it says: tell the person, and try another `--seed` or the old placement.
+- Go on with `BOARD_placed.kicad_pcb` as the board in the steps below. The check "placement unchanged" in step 5 then compares with this board.
 
 ## 4. Route
 
@@ -118,5 +137,6 @@ Tell the person:
 - the path of the routed board, and that the original is unchanged
 - open connections, routing errors, other errors and warnings, as numbers
 - the settings you chose, why, and what you assumed without an answer
+- if you placed parts: which ones, the picture, and that noise, heat and current loops were not considered
 - large pads for heat or ground that have no vias
 - what to check in KiCad: run the DRC again, look at the width of power and high-current tracks, at large pads and at fast signals, and look over every layer before ordering

@@ -4,7 +4,7 @@
 
 A small tool that routes KiCad boards for you.
 
-Making a board in KiCad goes in this order: draw the schematic, place the parts on the board, and join the parts with copper tracks (routing). KouRoute does the last step.
+Making a board in KiCad goes in this order: draw the schematic, place the parts on the board, and join the parts with copper tracks (routing). KouRoute does the last step. Since 0.2.0 it can also [place the small parts](#let-it-place-the-small-parts-too) before that.
 
 1. **Prepare the board in KiCad.** Place the parts, draw the outline of the board, and save. Thin lines (the ratsnest) show which pads still have to be joined. The board is in the file whose name ends in `.kicad_pcb`.
 2. **Run KouRoute.** Run one command with that file. KouRoute draws the tracks and then runs KiCad's DRC, the check for tracks that are too close, pads that are not joined, and so on.
@@ -56,6 +56,7 @@ The steps written for the AI are in [AGENTS.md](AGENTS.md). This was tried with 
 - **Routes** every net with negotiated congestion (PathFinder) and A* search
 - **Drops plane nets** such as GND to an inner plane through a via next to each pad
 - **Checks and repairs**: runs KiCad's DRC, removes only the tracks that break a rule, and routes those again
+- **Places small parts** (optional): ICs and connectors stay where you put them; capacitors and resistors move to where the board is easier to route
 - **Continues a partly routed board** with `--keep-tracks`
 - **Reads the outline, layers, net classes and spacing from the `.kicad_pcb` and `.kicad_pro`**; a settings file only holds what you want to change
 
@@ -69,7 +70,7 @@ You need:
 - Python 3.8 or later with numpy
 - a C compiler and make
 
-In your copy of this repository, run the lines below. They build the router, run the self-tests, route both demo boards and end with `OK` or `NG`.
+In your copy of this repository, run the lines below. They build the programs, run the self-tests, route both demo boards, place the small parts of one of them anew and route it again, and end with `OK` or `NG`.
 
 ```
 cd KouRoute
@@ -95,7 +96,8 @@ As of 26 December 2026:
 | 8 | `pcbnew` | 8.0.8 (Ubuntu 25.04): both demo boards and the hard KouESC example |
 | 7 | `pcbnew` | 7.0.11 (Ubuntu 24.04): both demo boards and the hard KouESC example |
 
-- With every version in the table, all three boards ran from start to end and finished with nothing open and no DRC errors.
+- With every version in the table, all three boards ran from start to end and finished with nothing open and no DRC errors. The table is about routing (`route`).
+- Placement (`place`) was tried only with KiCad 10.0.8 and 7.0.11 on Linux. The way KiCad 11 writes places is covered by a small test file.
 - KiCad 11 was installed next to 10, in a different place. In that case, set `KICAD_CLI` to the `kicad-cli` of 11; otherwise the 10 in the usual place is used.
 - The `pcbnew` Python module is [planned to be removed in KiCad 11](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/). KouRoute therefore reads and writes the board file itself, and does not use `pcbnew` from KiCad 10 on.
 - Windows, and KiCad 11 on Linux, have not been tried. Reports are welcome, whether it worked or not.
@@ -139,6 +141,45 @@ python3 kouroute route YOUR_BOARD.kicad_pcb -c YOUR_SETTINGS.json
 
 Open the resulting `YOUR_BOARD_routed.kicad_pcb` in KiCad and look at it.
 
+### Let it place the small parts too
+
+You place the large parts, such as ICs and connectors; KouRoute places the small ones, such as capacitors and resistors. `place` makes a new board, and `route` then routes that one.
+
+```
+python3 kouroute place examples/demo_4layer.kicad_pcb -c examples/demo_4layer.json
+python3 kouroute route examples/demo_4layer_placed.kicad_pcb -c examples/demo_4layer.json
+```
+
+![The small parts of KouESC before and after](docs/images/placement.svg)
+
+This is the [hard example](examples/kouesc_hard/README.en.md), now and new. Blue parts have moved, grey ones have not. The back is drawn as seen through the board from the front.
+
+For your own board:
+
+1. Put the large parts where they belong. Lock parts in KiCad that must not move.
+2. Put the small parts anywhere inside the outline, on the side you want them on. **They stay on that side.**
+3. Do not draw tracks yet. A board with tracks is refused, unless you add `--drop-tracks` to leave them out.
+4. Say in the settings which parts belong close together. This example keeps gate resistors within 2.5 mm of their transistors:
+
+```json
+{
+  "place": {
+    "parts": ["*_0402*"],
+    "near": [{"part": "R*", "to": "Q*", "nets": "GATE*", "mm": 2.5}]
+  }
+}
+```
+
+- `parts`: the parts to place, by footprint name or reference. Default: 0402 and 0201 resistors, capacitors and inductors
+- `near`: which part belongs close to which. It is a goal; in a crowded place the part may end up farther away. Parts that miss it by more than 1 mm are listed at the end
+- `mirror`: `"x"` keeps left and right mirrored, `"y"` top and bottom, `"xy"` both
+
+The other keys are in [docs/settings.md](docs/settings.md#placement).
+
+You get the board (`_placed.kicad_pcb`), a picture of before and after (`_placed.svg`) and the numbers (`_placed_result.json`). The input board is not changed.
+
+**Always look at the placement before you route it.** KouRoute only looks at overlaps, wire length, crowding, the distance from the supply pins of ICs to capacitors, and what you wrote under `near`. It does not know what a part is for, and knows nothing about noise, heat or the size of current loops.
+
 Other commands:
 
 ```
@@ -148,7 +189,7 @@ python3 kouroute render BOARD.kicad_pcb OUT.svg   # picture only
 
 ## Settings
 
-These three cover most boards; all keys are in [docs/settings.md](docs/settings.md#english).
+For routing, these three cover most boards; all keys are in [docs/settings.md](docs/settings.md#english).
 
 ```json
 {
@@ -179,6 +220,8 @@ These three cover most boards; all keys are in [docs/settings.md](docs/settings.
 
 The router itself, [`src/pfr.c`](src/pfr.c), is one C99 file that knows nothing about KiCad. Its input format is described in the file.
 
+**Placement** (`place`) is separate. [`src/kpl.c`](src/kpl.c) moves the small parts by simulated annealing. The cost counts wire length, crossings, crowding (including room for vias), the distance from supply pins to capacitors, the `near` goals, the gaps between parts and the room in front of IC pins. Mirrored parts move as one group. This is done six times with different random numbers; each result is routed for eight rounds on a coarse grid, and the one with the fewest contested cells is kept.
+
 ## Track record
 
 All numbers are counted by KiCad's DRC.
@@ -187,6 +230,7 @@ All numbers are counted by KiCad's DRC.
 |---|---|---|---|---|---|
 | `demo_2layer` (30×22 mm) | 2 | 17 | 31→0 | 0 | about 1 s |
 | `demo_4layer` (34×26 mm) | 4 | 47 | 116→0 | 0 | about 4 s |
+| `demo_4layer`, 24 small parts placed anew with `place` | 4 | 47 | 116→0 | 0 | about 10 s |
 | [Hard example `kouesc_hard`](examples/kouesc_hard/README.en.md) (45×61.5 mm, placement of a controller for four motors) | 6 | 191 | 499→0 | 0 | about 4.5 to 7 min |
 
 > **`kouesc_hard` is untested and is not manufacturing data.** It is the placement of KouESC, a board the author is still designing, with its tracks and copper areas removed. The high-current copper is missing. Do not order it, and do not connect a motor or a battery to it.
@@ -195,6 +239,26 @@ All numbers are counted by KiCad's DRC.
 - An earlier version of KouRoute was used to design the author's flight controller KouFC (4 layers) and KouESC (6 layers). Both ended with nothing open and no DRC errors, but some parts were moved and some connections were fixed one by one on the way.
 - An attempt to route KouESC on 4 layers stopped with 28 connections open, so it was changed to 6.
 - **None of these boards has been built and powered yet.** They are checked up to DRC only.
+
+### With the small parts placed anew
+
+On `kouesc_hard`, the placement the author had improved by hand is compared with one where `place` put its 211 small parts. Same computer (Linux, 4 cores, KiCad 7.0.11), same settings.
+
+| | The author's placement | Small parts placed by `place` |
+|---|---|---|
+| Open connections / DRC errors | 0 / 0 | 0 / 0 |
+| Total track length | 3635 mm | 2924 mm (20% shorter) |
+| Vias | 765 | 645 (16% fewer) |
+| Time for routing | 460 s | 400 s (and 76 s for the placement) |
+| Supply pin of an IC to the nearest capacitor (median) | 6.4 mm | 3.2 mm |
+| Gate resistor to its transistor (median, largest) | 2.4 mm, 9.4 mm | 2.0 mm, 3.9 mm |
+
+- With KiCad 10.0.8 on the same computer: nothing open, no errors, 645 vias, 388 s.
+- A second placement by this version, from other random numbers, also ended with nothing open and no errors (2988 mm, 674 vias).
+- During development, one placement ended with two connections open. If that happens, place again with another `--seed`.
+- Only this example and the four-layer demo were tried. Other boards may not get better.
+- Shorter wires and fewer crossings alone made routing harder. The cost therefore also counts room for vias, room around ICs and gaps between parts, and the trial routing has the last word.
+- Neither placement has been built.
 
 ### Compared with other tools
 
@@ -229,7 +293,8 @@ Power and motor tracks 0.12 to 0.3 mm (the widths in `kouesc_hard.json`):
 - No differential pairs and no length matching. Route fast signals such as USB or camera lines by hand and keep them with `--keep-tracks`.
 - Current is not considered. Make high-current paths first, with zones or wide tracks.
 - No vias for heat or high current are added to large pads, such as those under ICs. Even with `via_in_pad`, such a pad may get no via at all. Place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
-- Parts are not moved. When open connections stop falling, moving parts in the crowded area helps more than running longer.
+- `route` does not move parts. When open connections stop falling, moving parts in the crowded area helps more than running longer.
+- `place` only moves parts with two pads. It does not place ICs or connectors, change sides, or use angles such as 45 degrees.
 - Through vias only.
 - Tracks sit on the 0.05 mm grid.
 - Custom rules (`.kicad_dru`) are not read while routing. The DRC does apply them, so tracks that break one are removed and routed again.
@@ -243,6 +308,7 @@ Always check an autorouted board yourself before ordering it.
 - L. McMurchie, C. Ebeling, "PathFinder: A Negotiation-Based Performance-Driven Router for FPGAs", FPGA '95, 1995. [doi:10.1145/201310.201328](https://doi.org/10.1145/201310.201328)
 - P. E. Hart, N. J. Nilsson, B. Raphael, "A Formal Basis for the Heuristic Determination of Minimum Cost Paths", 1968. [doi:10.1109/TSSC.1968.300136](https://doi.org/10.1109/TSSC.1968.300136)
 - C. Y. Lee, "An Algorithm for Path Connections and Its Applications", 1961. [doi:10.1109/TEC.1961.5219222](https://doi.org/10.1109/TEC.1961.5219222)
+- S. Kirkpatrick, C. D. Gelatt, M. P. Vecchi, "Optimization by Simulated Annealing", Science, 1983. [doi:10.1126/science.220.4598.671](https://doi.org/10.1126/science.220.4598.671)
 
 ## License
 

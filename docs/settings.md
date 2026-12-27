@@ -63,6 +63,34 @@
 | `router.reroute_all` | `false` | 毎回すべてのネットを引き直す（遅い） |
 | `router.max_expand` | 6000000 | 1回の探索で調べるマスの上限 |
 
+### 部品の配置
+
+`"place": { ... }` の中に書きます。`kouroute place` だけが使い、`route` は読みません。
+
+| 項目 | 既定値 | 意味 |
+|---|---|---|
+| `parts` | `["*[RCL]_0402*", "*[RCL]_0201*"]` | 動かす部品。フットプリントの名前か部品番号。パッドが2つの表面実装部品だけが対象で、KiCadでロックした部品は動かさない |
+| `stay` | なし | `parts` に合っても動かさない部品番号 |
+| `near` | 下の説明 | 近くに置く部品の組。書くと既定値と入れ替わる |
+| `mirror` | `""` | いま鏡写しの位置にある部品の対称を保つ。`"x"`（左右）、`"y"`（上下）、`"xy"`（両方） |
+| `center` | 取り付け穴の平均。なければ基板の中央 | 対称の中心 `[x, y]` |
+| `gap_mm` | 0.2 | 部品の外形（コートヤード）どうしの最小の隙間 |
+| `ic_gap_mm` | 0.6 | ICとコネクタ（パッド5つ以上）との最小の隙間。ビアが1つ入る広さにする |
+| `good_gap_mm` | 0.5 | できればあけたい隙間 |
+| `escape_mm` | 1.3 | ICとコネクタのまわりで、できれば部品を置かない幅 |
+| `edge_mm` | 0.3 | 基板の縁から部品まで |
+| `supplies` | 自動 | 電源のネット。`+` で始まる名前、面のネット、GNDとの間にコンデンサが2つ以上あるネットは、書かなくても電源とみなす |
+| `keepouts` | なし | 部品を置かない四角。例 `{"side": "F", "box": [x1, y1, x2, y2]}`。座標はKiCadと同じ。`mirror` があれば鏡写しの場所にも置かない |
+
+`near` の1行に書けるもの:
+
+- `part`、`to`: 部品番号。`part` を `to` のパッドの近くに置く。同じネットでつながっているものだけが対象
+- `mm`: パッドの中心どうしの距離の目標
+- `nets`: ネットを絞るとき。例 `"GATE*"`
+- 既定値は、水晶の負荷容量（`C*` を `X*` と `Y*` から3mm）と、名前に `FB` を含むネットの抵抗（`R*` を `U*` から3.5mm）
+
+KiCadで描いた「フットプリントを禁止」のルールエリアも守ります。
+
 ## English
 
 One JSON file. Anything left out comes from the board's design rules (`.kicad_pro`) or from the defaults below; a board can be routed with no settings file. Keys starting with `_` are ignored. Lengths are in mm.
@@ -104,3 +132,26 @@ Keys of a `net_rules` entry: `nets` (names with `*` and `?`; the part after the 
 | `router.via_cost` | 10 | Price of a via, in cells |
 | `router.greedy`, `router.reroute_all` | `false` | Never allow overlaps; reroute every net in every iteration |
 | `router.max_expand` | 6000000 | Cells one search may visit |
+
+### Placement
+
+These go inside `"place": { ... }`. Only `kouroute place` uses them; `route` does not.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `parts` | `["*[RCL]_0402*", "*[RCL]_0201*"]` | Parts to place, by footprint name or reference. Only surface-mount parts with two pads; parts locked in KiCad stay |
+| `stay` | none | References that stay although they match `parts` |
+| `near` | see below | Parts that belong close together; replaces the default list |
+| `mirror` | `""` | Keep parts mirrored that are mirrored now: `"x"` (left and right), `"y"` (top and bottom), `"xy"` (both) |
+| `center` | middle of the mounting holes, or of the board | `[x, y]` of the mirror axes |
+| `gap_mm` | 0.2 | Smallest gap between two courtyards |
+| `ic_gap_mm` | 0.6 | The same next to ICs and connectors (5 pads or more); make it wide enough for a via |
+| `good_gap_mm` | 0.5 | The gap to aim for |
+| `escape_mm` | 1.3 | Room around ICs and connectors that is better left free |
+| `edge_mm` | 0.3 | Part to board edge |
+| `supplies` | found automatically | Supply nets. Names that start with `+`, plane nets, and nets with two or more capacitors to ground count without being listed |
+| `keepouts` | none | Boxes without parts, e.g. `{"side": "F", "box": [x1, y1, x2, y2]}`, in KiCad's coordinates; mirrored if `mirror` is set |
+
+Keys of a `near` entry: `part` and `to` (references; `part` is kept close to a pad of `to` on the same net), `mm` (the goal, from pad centre to pad centre) and, to narrow it down, `nets`. The default covers crystal load capacitors (`C*` to `X*` and `Y*`, 3 mm) and resistors on nets with `FB` in their name (`R*` to `U*`, 3.5 mm).
+
+Rule areas drawn in KiCad that forbid footprints are respected as well.
