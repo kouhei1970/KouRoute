@@ -51,8 +51,8 @@ def render(b, svg, title=""):
         f.write("\n".join(out))
 
 
-def render_placement(b, before, after, moved, svg):
-    """Front and back, now and new; the parts that moved are blue.  The back is seen through the board, as in KiCad."""
+def render_placement(b, before, after, moved, svg, strips=((), ())):
+    """Front and back, now and new; the parts that moved are blue, wide copper is orange.  The back is seen through the board, as in KiCad."""
     edge = b.outlines + b.holes
     xs, ys = [p[0] for o in edge for p in o], [p[1] for o in edge for p in o]
     x0, y0, w, h = min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
@@ -73,6 +73,10 @@ def render_placement(b, before, after, moved, svg):
                 if p.side == side:
                     out.append('<path d="%s" fill="%s" stroke="%s" stroke-width="%.3f"/>' % ("".join(map(path, p.court)), "#cfe3fb" if m else "#e4e4e0",
                                                                                           "#2f6fbf" if m else "#999", w * 0.0015))
+            for z in strips[k]:                     # over the parts and under the pads
+                if layer in z.layers:
+                    out.append('<path d="%s" fill="#f2a33a" fill-opacity="0.75"/>' % "".join(path(o) for o in z.outline))
+            for p, m in zip(parts, blue):
                 pads = "".join(path(o) for q in p.pads for o in q.polys.get(layer, []))
                 if pads:
                     out.append('<path d="%s" fill="%s"/>' % (pads, "#2f6fbf" if m else "#a08a5a"))

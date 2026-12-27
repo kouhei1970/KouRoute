@@ -4,7 +4,7 @@
 
 A small tool that routes KiCad boards for you.
 
-Making a board in KiCad goes in this order: draw the schematic, place the parts on the board, and join the parts with copper tracks (routing). KouRoute does the last step. Since 0.2.0 it can also [place the small parts](#let-it-place-the-small-parts-too) before that.
+Making a board in KiCad goes in this order: draw the schematic, place the parts on the board, and join the parts with copper tracks (routing). KouRoute does the last step. Since 0.2.0 it can also [place the small parts](#let-it-place-the-small-parts-too) before that, and since 0.4.0 [ICs and transistors as well](#let-it-place-ics-and-transistors-too).
 
 1. **Prepare the board in KiCad.** Place the parts, draw the outline of the board, and save. Thin lines (the ratsnest) show which pads still have to be joined. The board is in the file whose name ends in `.kicad_pcb`.
 2. **Run KouRoute.** Run one command with that file. KouRoute draws the tracks and then runs KiCad's DRC, the check for tracks that are too close, pads that are not joined, and so on.
@@ -56,7 +56,7 @@ The steps written for the AI are in [AGENTS.md](AGENTS.md). This was tried with 
 - **Routes** every net with negotiated congestion (PathFinder) and A* search
 - **Drops plane nets** such as GND to an inner plane through a via next to each pad
 - **Checks and repairs**: runs KiCad's DRC, removes only the tracks that break a rule, and routes those again
-- **Places small parts** (optional): ICs and connectors stay where you put them; capacitors and resistors move to where the board is easier to route
+- **Places parts** (optional): moves capacitors and resistors to where the board is easier to route, and ICs and transistors too if you ask for it. Connectors, and the side each part is on, are up to you
 - **Continues a partly routed board** with `--keep-tracks`
 - **Reads the outline, layers, net classes and spacing from the `.kicad_pcb` and `.kicad_pro`**; a settings file only holds what you want to change
 
@@ -180,6 +180,42 @@ You get the board (`_placed.kicad_pcb`), a picture of before and after (`_placed
 
 **Always look at the placement before you route it.** KouRoute only looks at overlaps, wire length, crowding, the distance from the supply pins of ICs to capacitors, and what you wrote under `near`. It does not know what a part is for, and knows nothing about noise, heat or the size of current loops.
 
+### Let it place ICs and transistors too
+
+Parts listed under `large` in the settings move as well, whatever they are. The large parts are placed first, the small ones after them.
+
+```
+python3 kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/kouesc_hard/kouesc_hard_all.json -o out/kouesc_all.kicad_pcb --seeds 8
+```
+
+![KouESC before and after, with FETs and ICs placed too](docs/images/placement_large.svg)
+
+- **Yours to decide**: where connectors, mounting holes and pads for wires are, and the side of every part. None of these change.
+- **Write the rules of your circuit into the settings.** KouRoute does not understand the circuit; without rules it only sees what is connected to what.
+
+```json
+{
+  "place": {
+    "large": ["U*", "Q*", "L*", "C*", "R*"],
+    "near": [
+      {"part": "Q*", "to": "J*", "nets": "MOTOR_*", "mm": 10, "weight": 3},
+      {"part": "L*", "to": "U*", "nets": "SW", "mm": 3.5}
+    ],
+    "apart": [{"part": "L*", "from": "Y*", "mm": 5}],
+    "short": [{"nets": "MOTOR_*", "weight": 2}],
+    "wide": [{"nets": "MOTOR_*", "parts": ["Q*", "J*"], "width": 2.0}]
+  }
+}
+```
+
+- `large`: large parts that may move
+- `near`: parts that belong together; a larger `weight` makes a goal win over others
+- `apart`: parts to keep away from each other
+- `short`: nets that should be especially short
+- `wide`: nets with a high current. Room is kept for a wide strip of copper, which is drawn as a zone; `route` goes around it
+
+All of these are goals. Only overlaps and the smallest gap are hard rules. The [settings for KouESC](examples/kouesc_hard/kouesc_hard_all.json) are a full example.
+
 Other commands:
 
 ```
@@ -220,7 +256,7 @@ For routing, these three cover most boards; all keys are in [docs/settings.md](d
 
 The router itself, [`src/pfr.c`](src/pfr.c), is one C99 file that knows nothing about KiCad. Its input format is described in the file.
 
-**Placement** (`place`) is separate. [`src/kpl.c`](src/kpl.c) moves the small parts by simulated annealing. The cost counts wire length, crossings, crowding (including room for vias), the distance from supply pins to capacitors, the `near` goals, the gaps between parts and the room in front of IC pins. Mirrored parts move as one group. This is done six times with different random numbers; each result is routed for eight rounds on a coarse grid, and the one with the fewest contested cells is kept.
+**Placement** (`place`) is separate. [`src/kpl.c`](src/kpl.c) moves parts by simulated annealing; if ICs and other large parts may move, they are placed first, without the small ones. The cost counts wire length, crossings, crowding (including room for vias), the distance from supply pins to capacitors, the `near` goals, the gaps between parts and the room in front of IC pins. Mirrored parts move as one group. This is done six times with different random numbers; each result is routed for eight rounds on a coarse grid, and the one with the fewest contested cells is kept; missed `near` goals and long `short` nets count as extra cells.
 
 ## Track record
 
@@ -255,10 +291,32 @@ On `kouesc_hard`, the placement the author had improved by hand is compared with
 
 - With KiCad 10.0.8 on the same computer: nothing open, no errors, 645 vias, 388 s.
 - A second placement by this version, from other random numbers, also ended with nothing open and no errors (2988 mm, 674 vias).
-- During development, one placement ended with two connections open. If that happens, place again with another `--seed`.
+- The table shows 0.2.0. With 0.4.0, one placement of only the small parts ended with nothing open and others with two connections open. If that happens, place again with another `--seed`, or let the FETs and ICs move too, as below.
 - Only this example and the four-layer demo were tried. Other boards may not get better.
 - Shorter wires and fewer crossings alone made routing harder. The cost therefore also counts room for vias, room around ICs and gaps between parts, and the trial routing has the last word.
 - Neither placement has been built.
+
+### With ICs and transistors placed anew
+
+On the same board, everything but the connector, the pads for wires and the mounting holes was placed anew: 309 parts, 98 of them large, with the settings in [`kouesc_hard_all.json`](examples/kouesc_hard/kouesc_hard_all.json). They also ask for 12 strips of copper from the FETs to the motor pads (goal: 2 mm wide) and a VBAT plane on inner layer 4. Same computer and KiCad as above; `place` chose this one out of eight.
+
+| | The author's placement | Placed by `place` |
+|---|---|---|
+| Open / DRC errors | 2 / 0 | 0 / 0 |
+| 12 strips of motor copper | 8 at 2 mm, 2 narrow to 1.7 mm and 2 to 1.1 mm | 10 at 2 mm, 2 narrow to 1.4 mm |
+| Track length, without the strips | 4255 mm | 2515 mm |
+| Vias | 747 | 665 |
+| FET to motor pad (median, largest) | 10.7 mm, 20.0 mm | 8.2 mm, 10.8 mm |
+| Supply pin of an IC to the nearest capacitor (median, largest) | 6.4 mm, 10.4 mm | 2.9 mm, 13.8 mm |
+| Low-side FET to its current-sense resistor (median, largest) | 0.1 mm, 0.2 mm | 1.0 mm, 3.3 mm |
+
+- With KiCad 10.0.8, the same placement also ended with nothing open and no errors (658 vias). Routing took about 2 minutes, the eight placements about 9, both while other jobs were running.
+- In five of the eight placements all 12 strips fit, and all five were routed to nothing open and no errors (2496 to 2686 mm). `place` does not choose the other three: two had overlapping parts, and one had no way through for two strips and also got stuck in routing.
+- The author's placement was left with two connections open after six rounds.
+- **This comparison is unfair to the author's placement.** It was made for copper of another shape and for tracks improved by hand. Here `place` drew the copper for it as well.
+- The author's placement is better for the current-sense resistors, which sit closer to the FETs.
+- **The tracks to the current-sense resistors, and from the battery pad to the resistors at the input, are still 0.3 mm wide.** That is not enough for motor current.
+- Whether 2 mm is wide enough for the current has not been calculated. Neither placement has been built.
 
 ### Compared with other tools
 
@@ -294,7 +352,9 @@ Power and motor tracks 0.12 to 0.3 mm (the widths in `kouesc_hard.json`):
 - Current is not considered. Make high-current paths first, with zones or wide tracks.
 - No vias for heat or high current are added to large pads, such as those under ICs. Even with `via_in_pad`, such a pad may get no via at all. Place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - `route` does not move parts. When open connections stop falling, moving parts in the crowded area helps more than running longer.
-- `place` only moves parts with two pads. It does not place ICs or connectors, change sides, or use angles such as 45 degrees.
+- `place` does not move parts to the other side or use angles such as 45 degrees. Put connectors where you want them.
+- `place` keeps room for wide copper only on the nets listed under `wide`, on one side of the board, and does not calculate whether the width is enough. Short copper to current-sense resistors, or copper that changes sides, is up to you.
+- With large parts, the result depends a lot on the random numbers. Raise `--seeds`, look at the pictures and choose.
 - Through vias only.
 - Tracks sit on the 0.05 mm grid.
 - Custom rules (`.kicad_dru`) are not read while routing. The DRC does apply them, so tracks that break one are removed and routed again.

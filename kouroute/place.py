@@ -1,4 +1,4 @@
-"""Place the small two-pad parts of a board; everything else stays where it is.
+"""Place parts of a board: the small two-pad ones, and on request large ones such as ICs; the rest stays where it is.
 
 kpl (src/kpl.c) moves the parts by simulated annealing, several times with different random numbers.  Every result is
 then routed for a few rounds on a coarse grid, and the one with the fewest contested cells wins.
@@ -22,14 +22,17 @@ import numpy as np
 
 from . import __version__
 from . import geometry as G
+from . import wide
 from .board import Board
 from .config import matches
-from .export_grid import Grid, export, split_layers
+from .export_grid import WIDE, Grid, export, split_layers
 from .render import render_placement
 from .sexpr import Node
 
 GRID, COARSE, ROUNDS = 0.05, 0.1, 8                 # mm: masks for kpl, trial routing; rounds of the trial routing
-MANY_PADS = 5                                       # ICs and connectors: parts with this many pads get room in front of them
+FEW = 4                                             # from this many large parts on, they are placed first
+TRIES = 4                                           # so often, and the best one is kept
+MANY_NETS, MANY_PADS = 4, 5                         # ICs and connectors: parts with this many nets or pads get room in front of them
 QUIET = threading.Lock()
 
 
@@ -80,24 +83,47 @@ def loops(lines):
 
 
 def movable(p, o):
-    """Is this one of the parts to place?  -> "" for no, "yes", or why it has to stay"""
-    if not (matches(p.name, o["parts"]) or matches(p.ref, o["parts"])) or matches(p.ref, o["stay"]) or p.node.flag("locked"):
-        return ""
+    """Is this one of the parts to place?  -> "" for no, "small", "large", or why it has to stay"""
+    small, large = [matches(p.name, o[k]) or matches(p.ref, o[k]) for k in ("parts", "large")]
     if len(p.pads) != 2 or any(q.drill for q in p.pads):
+        small = False
+    if not (small or large) or matches(p.ref, o["stay"]) or p.node.flag("locked"):
         return ""
     if abs(p.a - 90 * round(p.a / 90)) > 0.01:
         return "stands at an odd angle"
     if p.node.get("zone") is not None:
         return "has a zone of its own"
     p.rot = int(round(p.a / 90)) % 4
-    return "yes"
+    return "small" if small else "large"
+
+
+def pins_out(p, moves=False):
+    """ICs and connectors: their pins need room in front of them, and their supply pins a capacitor.  Among parts that stay,
+    any with many pads counts.  A power transistor has many pads but few nets, and if it moves, others may come close to it."""
+    return len({q.net for q in p.pads if q.net}) >= MANY_NETS or (not moves and len(p.pads) >= MANY_PADS)
+
+
+def through(p):
+    """The box this part blocks on the other side of the board, in its own directions: centre from p.mid, size"""
+    pts = [G.rotate(x - p.mid[0], y - p.mid[1], -p.a) for lp in p.back for x, y in lp]
+    for q in p.pads:
+        if q.drill:
+            x, y = G.rotate(q.x - p.mid[0], q.y - p.mid[1], -p.a)
+            ring = [G.rotate(u - p.mid[0], v - p.mid[1], -p.a) for poly in q.polys.get("B.Cu" if p.side == 0 else "F.Cu", []) for u, v in poly]
+            for u, v in ring + [(x + dx * q.drill / 2, y + dy * q.drill / 2) for dx in (-1, 1) for dy in (-1, 1)]:
+                pts += [(u - 0.15, v - 0.15), (u + 0.15, v + 0.15)]
+    if not pts:
+        return 0, 0, 0, 0
+    xs, ys = zip(*pts)
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys)
 
 
 def problem(b, cfg, work):
     """Write the input of kpl; -> the parts that move, in its order, and a summary"""
     o, everything = cfg["place"], parts(b)
     why = {id(p): movable(p, o) for p in everything}
-    mov, rest = [p for p in everything if why[id(p)] == "yes"], [p for p in everything if why[id(p)] != "yes"]
+    mov = [p for p in everything if why[id(p)] in ("small", "large")]
+    rest = [p for p in everything if why[id(p)] not in ("small", "large")]
     for p in rest:
         if why[id(p)]:
             print("    %s stays: it %s" % (p.ref or p.name, why[id(p)]))
@@ -117,42 +143,134 @@ def problem(b, cfg, work):
     outside, hard, soft = masks(b, o, gr, rest, signs, cx, cy)
     ground = grounds(planes)
     nets, kind = classify(everything, planes, ground, o)
-    number = {n: i for i, n in enumerate(nets)}
-
-    # pins: part (-1: fixed), net, 1 supply pin of an IC or 2 capacitor on a supply, side (2: both), place
-    plist, qlist, near = [], [], []
-    for i, p in enumerate(mov):
-        plist.append("%d %.6f %.6f %d %.4f %.4f" % (p.side, *p.mid, p.rot, *p.box))
-        for q in p.pads:
-            lx, ly = G.rotate(q.x - p.x, q.y - p.y, -p.a)
-            supply = q.net in number and kind[number[q.net]] == 1
-            for r in o["near"]:
-                if q.net and q.net not in ground and matches(p.ref, r["part"]) and matches(q.net, r.get("nets", "*")):
-                    to = [(t.x, t.y) for f in rest if matches(f.ref, r["to"]) for t in f.pads if t.net == q.net]
-                    if to:
-                        near.append("%d %g %d %s" % (len(qlist), r["mm"], len(to), " ".join("%.4f %.4f" % t for t in to)))
-            qlist.append((i, number.get(q.net, -1), 2 if supply and is_cap(p, ground) else 0, p.side, lx - p.local[0], ly - p.local[1]))
-    for p in rest:
-        for q in p.pads:
-            if q.net in number:
-                supply = kind[number[q.net]] == 1
-                tag = 0 if not supply else 1 if len(p.pads) >= MANY_PADS else 2 if is_cap(p, ground) else 0
-                qlist.append((-1, number[q.net], tag, 2 if q.drill else p.side, q.x, q.y))
-    groups, room = mirrored(mov, signs, cx, cy), capacity(b, gr, outside, rest, set(number), len(layers))
+    large = [p for p in mov if why[id(p)] == "large"]
+    groups, room = mirrored(mov, signs, cx, cy), capacity(b, gr, outside, rest, set(nets), len(layers))
     os.makedirs(work, exist_ok=True)
-    with open(os.path.join(work, "place.txt"), "w") as f:
-        f.write("KPL1 %d %d %g %.6f %.6f %.6f %.6f %g %g %d %d %d %d\n" % (gr.nx, gr.ny, gr.g, gr.x0, gr.y0, cx, cy, o["gap_mm"], o["good_gap_mm"],
-                                                                           len(plist), len(qlist), len(nets), len(groups)))
-        f.write("\n".join(plist) + "\n" + " ".join(map(str, kind)) + "\n")
-        f.writelines("%d %d %d %d %.6f %.6f\n" % q for q in qlist)
-        f.writelines("%d %s\n" % (len(g), " ".join("%d %d %d %d" % m for m in g)) for g in groups)
-        f.write(" ".join("%.3f" % v for v in room.reshape(-1)) + "\n")
-        f.write("%d\n%s\n" % (len(near), "\n".join(near)))
+
+    def emit(name, mov, everything, nets, kind, groups, joined, crowd):
+        """One problem for kpl.  joined: other names of nets; crowd: more room around a part, for small ones that come later"""
+        number = {n: i for i, n in enumerate(nets)}
+        net = lambda q: joined.get(q.net, q.net)
+        # pins: part (-1: fixed), net, 1 supply pin of an IC or 2 capacitor on a supply, side (2: both), place, size of the pad
+        plist, qlist, index, order = [], [], {}, {id(p): i for i, p in enumerate(mov)}
+        for p in mov + [p for p in everything if id(p) not in order]:
+            i, big, ic = order.get(id(p), -1), why[id(p)] == "large", pins_out(p, id(p) in order)
+            if i >= 0:
+                plist.append((p.side, *p.mid, p.rot, *p.box, big, max(o["gap_mm"], o["ic_gap_mm"] * (big and ic)),
+                              max(o["escape_mm"] * (big and ic), crowd.get(id(p), 0)), *through(p)))
+            for q in p.pads:
+                if i < 0 and net(q) not in number:
+                    continue
+                supply = net(q) in number and kind[number[net(q)]] == 1
+                tag = 0 if not supply else 1 if ic else 2 if is_cap(p, ground) else 0
+                index[id(q)], size = len(qlist), (0, 0)
+                if i >= 0:
+                    x, y = G.rotate(q.x - p.x, q.y - p.y, -p.a)
+                    x, y = x - p.local[0], y - p.local[1]
+                    ring = [G.rotate(u - q.x, v - q.y, -p.a) for polys in q.polys.values() for poly in polys[:1] for u, v in poly]
+                    size = [max(v) - min(v) for v in zip(*ring)] if ring else size
+                else:
+                    x, y = q.x, q.y
+                qlist.append((i, number.get(net(q), -1), tag, 2 if q.drill else p.side, x, y, *size))
+        near, apart = wishes(o, everything, mov, order, ground, qlist, index)
+        strips, boxes = [], []
+        for r in o["wide"]:
+            for n, members in wide.nodes(everything, r, set(joined) | set(nets)).items():
+                if len(members) <= 8:
+                    strips.append("%g %d %d %s" % (r["width"], r.get("side", "F") == "B", len(members), " ".join(str(index[id(middle(ps))]) for _, ps in members)))
+        for p in everything if strips else []:
+            for q in p.pads if id(p) not in order else []:
+                pts = [v for polys in q.polys.values() for poly in polys for v in poly] or [(q.x + dx * q.drill / 2, q.y + dy * q.drill / 2) for dx in (-1, 1) for dy in (-1, 1)]
+                xs, ys = zip(*pts)
+                r = max(wide.hole_gap(cfg, 0) - 0.2, 0) if q.npth else 0        # kpl adds 0.2 mm
+                boxes.append("%d %d %.4f %.4f %.4f %.4f" % (2 if q.drill else p.side, number.get(net(q), -1), min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r))
+        weight = [max([r["weight"] for r in o["short"] if any(matches(m, r["nets"]) for m in [n] + [k for k, v in joined.items() if v == n])] or [1]) for n in nets]
+        with open(os.path.join(work, name), "w") as f:
+            f.write("KPL4 %d %d %g %.6f %.6f %.6f %.6f %g %g %d %d %d %d %d %d %d %d\n" % (gr.nx, gr.ny, gr.g, gr.x0, gr.y0, cx, cy, o["gap_mm"], o["good_gap_mm"],
+                                                                                     len(plist), len(qlist), len(nets), len(groups), len(near), len(apart), len(strips), len(boxes)))
+            f.writelines("%d %.6f %.6f %d %.4f %.4f %d %g %g %.4f %.4f %.4f %.4f\n" % p for p in plist)
+            f.writelines("%d %g\n" % k for k in zip(kind, weight))
+            f.writelines("%d %d %d %d %.6f %.6f %.3f %.3f\n" % q for q in qlist)
+            f.writelines("%d %s\n" % (len(g), " ".join("%d %d %d %d" % m for m in g)) for g in groups)
+            f.write(" ".join("%.3f" % v for v in room.reshape(-1)) + "\n")
+            f.write("\n".join(near + apart + strips + boxes) + "\n")
+    emit("place.txt", mov, everything, nets, kind, groups, {}, {})
+    first = FEW <= len(large) < len(mov)
+    if first:                                       # the large parts alone, which kpl places before the small ones
+        small = [p for p in mov if why[id(p)] == "small"]
+        joined, crowd = without(small, large, nets, kind)
+        some = [i for i, n in enumerate(nets) if n not in joined]
+        at, big = {id(p): i for i, p in enumerate(large)}, [[m for m in g if why[id(mov[m[0]])] == "large"] for g in groups]
+        emit("large.txt", large, [p for p in everything if why[id(p)] != "small"], [nets[i] for i in some], [kind[i] for i in some],
+             [[(at[id(mov[m[0]])], *m[1:]) for m in g] for g in big if g], joined, crowd)
+    elif os.path.exists(os.path.join(work, "large.txt")):
+        os.remove(os.path.join(work, "large.txt"))
     with open(os.path.join(work, "fixed.bin"), "wb") as f:
         for a in hard + soft:
             f.write(a.astype(np.uint8).tobytes())
-    return mov, dict(moving=len(mov), staying=len(rest), groups=len(groups), mirrored=sum(len(g) > 1 for g in groups),
+    return mov, dict(moving=len(mov), large=len(large), first=first and sum(why[id(mov[g[0][0]])] == "large" for g in groups), staying=len(rest), groups=len(groups), mirrored=sum(len(g) > 1 for g in groups),
                      supplies=[n for n, k in zip(nets, kind) if k == 1])
+
+
+def middle(pads):
+    """Of the pads of a part on one net: a large one if there is one, else the one in the middle"""
+    size = [sum(abs(wide.area(poly)) for polys in q.polys.values() for poly in polys[:1]) for q in pads]
+    if max(size) > 2 * sorted(size)[len(size) // 2]:
+        return pads[size.index(max(size))]
+    cx, cy = sum(q.x for q in pads) / len(pads), sum(q.y for q in pads) / len(pads)
+    return min(pads, key=lambda q: math.hypot(q.x - cx, q.y - cy))
+
+
+def wishes(o, everything, mov, order, ground, qlist, index):
+    """The "near" and "apart" settings as lines for kpl"""
+    near, apart, rest = [], [], [p for p in everything if id(p) not in order]
+    for r in o["near"]:
+        for p in everything:
+            for q in p.pads if matches(p.ref, r["part"]) else []:
+                if q.net and q.net not in ground and matches(q.net, r.get("nets", "*")):
+                    to = [t for f in everything if f is not p and matches(f.ref, r["to"]) for t in f.pads if t.net == q.net]
+                    w = r.get("weight", 1) / sum(t.net == q.net for t in p.pads)
+                    if to and qlist[index[id(q)]][0] >= 0:
+                        near.append("%d %g %g %d %s" % (index[id(q)], r["mm"], w, len(to), " ".join(str(index[id(t)]) for t in to)))
+                    elif to and any(qlist[index[id(t)]][0] >= 0 for t in to):         # seen from the one that moves
+                        t = min(to, key=lambda t: (qlist[index[id(t)]][0] < 0, math.hypot(t.x - q.x, t.y - q.y)))
+                        near.append("%d %g %g 1 %d" % (index[id(t)], r["mm"], w, index[id(q)]))
+    for r in o["apart"]:
+        for p in mov:
+            for f in everything if matches(p.ref, r["part"]) else []:
+                if f is not p and matches(f.ref, r["from"]) and not (id(f) in order and order[id(f)] < order[id(p)] and matches(f.ref, r["part"]) and matches(p.ref, r["from"])):
+                    w, h = f.box if round(f.a / 90) % 2 == 0 else f.box[::-1]
+                    apart.append("%d %d %g %.4f %.4f %.4f %.4f" % (order[id(p)], order.get(id(f), -1), r["mm"], f.mid[0] - w / 2, f.mid[1] - h / 2, w, h))
+        for p in rest:
+            for f in mov if matches(p.ref, r["part"]) else []:
+                if matches(f.ref, r["from"]):
+                    w, h = p.box if round(p.a / 90) % 2 == 0 else p.box[::-1]
+                    apart.append("%d -1 %g %.4f %.4f %.4f %.4f" % (order[id(f)], r["mm"], p.mid[0] - w / 2, p.mid[1] - h / 2, w, h))
+    return near, apart
+
+
+def without(small, large, nets, kind):
+    """What is left of the board without its small parts: signal nets joined through them, and room that they will need"""
+    signal, joined = {n for n, k in zip(nets, kind) if k == 0}, {}
+
+    def end(n):
+        while n in joined:
+            n = joined[n]
+        return n
+    for p in small:
+        u, v = end(p.pads[0].net), end(p.pads[-1].net)
+        if u != v and u in signal and v in signal:
+            joined[v] = u
+    joined = {n: end(n) for n in joined}
+    size, need = {}, {}
+    for p in large:
+        for n in {q.net for q in p.pads}:
+            size.setdefault(n, []).append(p)
+    for p in small:                                 # a small part will stand by a large one it shares a net with
+        near = [f for n in sorted({q.net for q in p.pads} & signal) for f in size.get(n, []) if f.side == p.side]
+        for f in near[:1]:
+            need[id(f)] = need.get(id(f), 0) + p.box[0] * p.box[1] * 1.5
+    return joined, {id(p): min(need[id(p)] / (2 * sum(p.box)), 2.0) for p in large if id(p) in need}
 
 
 def masks(b, o, gr, rest, signs, cx, cy):
@@ -173,9 +291,9 @@ def masks(b, o, gr, rest, signs, cx, cy):
     hard, soft = [outside.copy(), outside.copy()], [np.zeros_like(outside), np.zeros_like(outside)]
     for p in rest:
         for lp in p.court:
-            many = len(p.pads) >= MANY_PADS
-            stamp(hard[p.side], lp, max(gap, float(o["ic_gap_mm"]) * many))
-            if many:
+            ic = pins_out(p)
+            stamp(hard[p.side], lp, max(gap, float(o["ic_gap_mm"]) * ic))
+            if ic:
                 stamp(soft[p.side], lp, gap + float(o["escape_mm"]))
         for lp in p.back:                           # some parts, such as mounting holes, need room on both sides
             stamp(hard[1 - p.side], lp, gap)
@@ -253,11 +371,12 @@ def capacity(b, gr, outside, rest, nets, layers):
     ny, nx, k = math.ceil(gr.ny * gr.g), math.ceil(gr.nx * gr.g), int(round(1 / gr.g))
     free = np.zeros((ny * k, nx * k), np.float32)
     free[:gr.ny, :gr.nx] = ~outside * float(layers)
-    for q in b.pads:
-        for polys in q.polys.values():
-            for poly in polys[:1]:
-                j, i, m = gr.mask(poly, 0.1)
-                free[j:j + m.shape[0], i:i + m.shape[1]] -= m
+    for p in rest:
+        for q in p.pads:
+            for polys in q.polys.values():
+                for poly in polys[:1]:
+                    j, i, m = gr.mask(poly, 0.1)
+                    free[j:j + m.shape[0], i:i + m.shape[1]] -= m
     for p in rest:                                  # pads that stay need room for their vias too
         for q in p.pads:
             if q.net in nets:
@@ -269,6 +388,7 @@ def capacity(b, gr, outside, rest, nets, layers):
 def write(b, mov, poses, path):
     """The board with the parts in their new places.  Tracks and vias are left out, the rest of the text stays as it is."""
     edits = [(t.node.start, t.node.end, "") for t in b.original] + [(n.start, n.end, "") for n, _ in b.generated]
+    edits += [(z.node.start, z.node.end, "") for z in b.zones if z.name == WIDE and z.node is not None]     # of an earlier placement
     for p, (x, y, r) in zip(mov, poses):
         turn = r * 90 - p.a
         if math.hypot(x - p.mid[0], y - p.mid[1]) < 1e-5 and turn % 360 == 0:
@@ -295,16 +415,33 @@ def write(b, mov, poses, path):
         f.write("".join(out) + b.text[pos:])
 
 
-def anneal(kpl, work, moves, seed):
-    """-> places of the parts, and the figures kpl gives for the input and for the result"""
-    out = os.path.join(work, "seed%d.txt" % seed)
-    p = subprocess.run([kpl, os.path.join(work, "place.txt"), os.path.join(work, "fixed.bin"), out, "--moves", str(moves), "--seed", str(seed)],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    if p.returncode:
-        sys.exit("kpl failed: " + p.stderr.strip())
-    rows = {q["tag"]: q for q in map(json.loads, p.stdout.splitlines())}
+def anneal(kpl, work, moves, seed, large=0):
+    """-> places of the parts, and the figures kpl gives for the input and for the result.  large: moves for the large parts alone"""
+    def run(name, out, moves, seed, *more):
+        p = subprocess.run([kpl, os.path.join(work, name), os.path.join(work, "fixed.bin"), out, "--moves", str(moves), "--seed", str(seed), *more],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        if p.returncode:
+            sys.exit("kpl failed: " + p.stderr.strip())
+        return {q["tag"]: q for q in map(json.loads, p.stdout.splitlines())}
+    out, more = os.path.join(work, "seed%d.txt" % seed), []
+    if large:                                       # the large parts first, several times: how they lie decides the most
+        first = [os.path.join(work, "seed%d_large%d.txt" % (seed, i)) for i in range(TRIES)]
+        cost = [run("large.txt", f, large, 1000 * seed + i, "--w", "decap=0", "--t0", "30")["placed"] for i, f in enumerate(first)]
+        more = ["--large", min(zip(cost, first), key=lambda v: v[0]["cost"] + 100 * v[0]["hard"])[1]]
+    rows = run("place.txt", out, moves, seed, *more)
     with open(out) as f:
         return [(float(x), float(y), int(r)) for x, y, r in map(str.split, f)], rows
+
+
+def add_wide(path, cfg):
+    """Draw the strips of wide copper into a placed board.  -> what became of each"""
+    if not cfg["place"]["wide"]:
+        return []
+    b = Board(path)
+    found = wide.strips(b, parts(b), cfg)
+    wide.draw(b, found)
+    b.save(path)
+    return [{k: v for k, v in s.items() if k != "outline"} for s in found]
 
 
 def trial(pfr, path, cfg, work):
@@ -315,7 +452,7 @@ def trial(pfr, path, cfg, work):
         add_planes(b, cfg)
         for z in b.zones:                           # the planes are not filled yet; the outline is close enough here
             if not z.rule:
-                z.fills = {lay: list(b.outlines) for lay in z.layers}
+                z.fills = {lay: list(z.outline if z.name == WIDE else b.outlines) for lay in z.layers}
         if not export(b, work, cfg)["nets"]:
             return dict(contested=0, blocked=0)
     p = subprocess.run([str(v) for v in (pfr, work, os.path.join(work, "routes.txt"), "--iters", ROUNDS, "--time", 90, "--pf", r["pf_start"],
@@ -328,21 +465,24 @@ def trial(pfr, path, cfg, work):
 
 
 def difficulty(t, row):
-    """For choosing: a connection without a way counts as 200 cells, a millimetre too far from a partner as 5"""
-    return t["contested"] + 200 * t["blocked"] + 5 * row["near"]
+    """For choosing: a connection without a way counts as 200 cells, a millimetre too far from a partner as 5,
+    and nets that should be short count by their length and weight.  A strip of wide copper that does not get through counts as 300,
+    one that gets narrower by what it lacks"""
+    return t["contested"] + 200 * t["blocked"] + 5 * row["near"] + 0.2 * row["short"] + sum(100 * (s["asked"] - s["width"]) if s["joined"] else 300 for s in t["strips"])
 
 
 def too_far(everything, ground, o, slack=1.0):
     """[(distance, goal, part, other part, net), ...] of the "near" goals that are missed by more than the slack"""
-    out = []
+    out = {}
     for p in everything:
-        for q in p.pads if movable(p, o) == "yes" else []:
-            for r in o["near"]:
+        for q in p.pads:
+            for i, r in enumerate(o["near"]):
                 if q.net and q.net not in ground and matches(p.ref, r["part"]) and matches(q.net, r.get("nets", "*")):
-                    d = [(math.hypot(q.x - t.x, q.y - t.y), f.ref) for f in everything if matches(f.ref, r["to"]) for t in f.pads if t.net == q.net]
-                    if d and min(d)[0] > r["mm"] + slack:
-                        out.append((round(min(d)[0], 1), r["mm"], p.ref, min(d)[1], q.net))
-    return sorted(out, reverse=True)
+                    d = [(math.hypot(q.x - t.x, q.y - t.y), f.ref) for f in everything if matches(f.ref, r["to"]) for t in f.pads if f is not p and t.net == q.net]
+                    if d:                           # of several pads on the same net, the nearest one counts
+                        key = i, id(p), q.net
+                        out[key] = min(out.get(key, (1e9,)), (round(min(d)[0], 1), r["mm"], p.ref, min(d)[1], q.net))
+    return sorted((v for v in out.values() if v[0] > v[1] + slack), reverse=True)
 
 
 FIGURES = ("wire %(wire).0f mm, crossings %(crossings)d, supply pins to capacitors %(decap).0f mm, "
@@ -361,10 +501,10 @@ def cmd_place(a, cfg):
         sys.exit("the board has %d tracks and vias, which do not fit any more once parts move.\n"
                  "Place first and draw tracks afterwards, or add --drop-tracks to leave them out of the new board." % len(b.tracks))
     mov, info = problem(b, cfg, work)
-    print("parts to place %(moving)d (%(mirrored)d mirrored groups), parts that stay %(staying)d" % info, flush=True)
+    print("parts to place %(moving)d (%(large)d large, %(mirrored)d mirrored groups), parts that stay %(staying)d" % info, flush=True)
 
     def one(seed):
-        poses, rows = anneal(kpl, work, a.moves or max(20000, 1000 * info["groups"]), seed)
+        poses, rows = anneal(kpl, work, a.moves or max(20000, 1000 * info["groups"]), seed, (a.moves or max(20000, 2000 * info["first"])) * (info["first"] > 0))
         path = os.path.join(work, "seed%d.kicad_pcb" % seed)
         write(b, mov, poses, path)
         copy_rules(src, path)
@@ -377,29 +517,41 @@ def cmd_place(a, cfg):
         print("    now:    " + FIGURES % res[0]["now"])
         for r in res:
             print("    seed %d: " % r["seed"] + FIGURES % r["new"], flush=True)
+        def test(path):
+            found = add_wide(path, cfg)
+            return dict(trial(pfr, path, cfg, os.path.splitext(path)[0] + "_grid"), strips=found)
         good = [r for r in res if r["new"]["hard"] < 1e-6] or res
-        tests = list(ex.map(lambda q: trial(pfr, q, cfg, os.path.splitext(q)[0] + "_grid"), [start] + [r["path"] for r in good]))
+        tests = list(ex.map(test, [start] + [r["path"] for r in good]))
     print("trial routing, %d rounds (contested cells + connections without a way):" % ROUNDS)
     print("    now %(contested)d+%(blocked)d" % tests[0] + "".join(", seed %d: %d+%d" % (r["seed"], t["contested"], t["blocked"]) for r, t in zip(good, tests[1:])))
+    if tests[0]["strips"]:
+        print("wide copper, %d strips (as wide as asked + narrower + not possible):" % len(tests[0]["strips"]))
+        print("    now " + ", ".join(("" if r is None else "seed %d: " % r["seed"]) + "%d+%d+%d" % wide.count(t["strips"]) for r, t in zip([None] + good, tests)))
     best, test = min(zip(good, tests[1:]), key=lambda v: difficulty(v[1], v[0]["new"]))
     if os.path.dirname(out):
         os.makedirs(os.path.dirname(out), exist_ok=True)
     shutil.copyfile(best["path"], out)
     copy_rules(src, out)
     overlaps = best["new"]["hard"] > 1e-6
-    figures = [dict({k: v for k, v in r.items() if k in ("wire", "crossings", "decap", "near", "aligned", "parts")}, **t)
+    figures = [dict({k: v for k, v in r.items() if k in ("wire", "crossings", "decap", "near", "apart", "aligned", "parts")}, **t)
                for r, t in ((best["now"], tests[0]), (best["new"], test))]
     with open(stem + "_result.json", "w") as f:
         json.dump(dict(info, seed=best["seed"], overlaps=overlaps, before=figures[0], after=figures[1], version=__version__,
                        seconds=round(time.time() - t0, 1)), f, indent=1, ensure_ascii=False)
     if not a.no_render:
-        render_placement(b, parts(b), parts(Board(out)), {id(p.node) for p in mov}, stem + ".svg")
+        old, new = Board(start), Board(out)
+        render_placement(b, parts(b), parts(new), {id(p.node) for p in mov}, stem + ".svg", [[z for z in v.zones if z.name == WIDE] for v in (old, new)])
     print("\n%s\n  seed %d, %.0f s.  Look at %s, then run kouroute route." % (out, best["seed"], time.time() - t0, os.path.basename(stem) + ".svg"))
     far = too_far(parts(Board(out)), grounds(split_layers(b, cfg)[1]), cfg["place"])
     for d, goal, ref, other, net in far[:8]:
         print("  %s is %.1f mm from %s on %s; the goal was %g mm" % (ref, d, other, net, goal))
     if len(far) > 8:
         print("  and %d more parts are too far from their partner" % (len(far) - 8))
+    for s in test["strips"]:
+        if not s["joined"]:
+            print("  no room for wide copper on %s; it is left to the router" % s["net"])
+        elif s["width"] < s["asked"] - 0.05:
+            print("  the wide copper on %s narrows to %.1f mm; the goal was %g mm" % (s["net"], s["width"], s["asked"]))
     if (test["blocked"], test["contested"]) > (tests[0]["blocked"], tests[0]["contested"]):
         print("  note: the placement you had looks easier to route than this one")
     if overlaps:

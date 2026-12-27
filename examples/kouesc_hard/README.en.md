@@ -15,6 +15,7 @@ This is KouESC, a motor controller for four motors that the author is still desi
 |---|---|
 | `kouesc_hard.kicad_pcb`, `.kicad_pro` | the board before routing, and its design rules |
 | `kouesc_hard.json` | settings for KouRoute |
+| `kouesc_hard_all.json` | settings for placing the FETs and ICs anew with `place` |
 | `result.svg` | a picture of the result of the command below |
 | `result.json` | the numbers of that result |
 
@@ -74,6 +75,23 @@ Run on 27 December 2026 on Linux with 4 cores and KiCad 7.0.11. With 10.0.8 it a
 - The settings keep the four motor circuits mirrored, ask for gate resistors close to their transistors and bootstrap capacitors close to the drivers. A few parts still end up farther away than asked.
 - `keepouts` leaves the space of the wide copper from the transistors to the motor pads free.
 - Whether the placement is good electrically has not been checked.
+
+## With the FETs and ICs placed anew too
+
+Everything but the connector, the pads for wires, the mounting holes and the programming pads can be placed anew, 309 parts in all:
+
+```
+venv/bin/python kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/kouesc_hard/kouesc_hard_all.json -o out/kouesc_all.kicad_pcb --seeds 8
+venv/bin/python kouroute route out/kouesc_all.kicad_pcb -c examples/kouesc_hard/kouesc_hard_all.json -o out/kouesc_all_routed.kicad_pcb
+```
+
+The numbers and the picture are in the [README of KouRoute](../../README.en.md#with-ics-and-transistors-placed-anew). `near` and `short` in `kouesc_hard_all.json` hold the rules of the circuit:
+
+- FETs close to their motor pad, their current-sense resistor and a supply capacitor
+- the resistors that carry the battery current, and the protection diode, close to the battery pads
+- the coil and the capacitor of the supply circuit close to its IC
+
+`wide` asks for the copper from the FETs to the motor pads (goal: 2 mm). The battery current is spread by a VBAT plane on inner layer 4.
 
 ## What is missing
 

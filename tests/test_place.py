@@ -11,8 +11,10 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from kouroute import cli, config, place  # noqa: E402
+from kouroute import cli, config, place, wide  # noqa: E402
 from kouroute.board import Board  # noqa: E402
+from kouroute.export_grid import WIDE  # noqa: E402
+from kouroute.geometry import distance as to_line, inside  # noqa: E402
 
 DEMO, HARD = [os.path.join(ROOT, "examples", n) for n in ("demo_4layer", os.path.join("kouesc_hard", "kouesc_hard"))]
 
@@ -38,13 +40,13 @@ def distance(p, q):
 def check(before, after, cfg):
     """Everything that must hold for a placed board; -> the parts that were allowed to move"""
     a, b, o = place.parts(Board(before)), place.parts(Board(after)), cfg["place"]
-    may = [place.movable(p, o) == "yes" for p in a]
+    may = [place.movable(p, o) in ("small", "large") for p in a]
     assert [(p.ref, p.name, p.side) for p in a] == [(p.ref, p.name, p.side) for p in b]
     assert [[(q.net, q.uid) for q in p.pads] for p in a] == [[(q.net, q.uid) for q in p.pads] for p in b], "a net has changed"
     assert all((p.x, p.y, p.a) == (q.x, q.y, q.a) for p, q, m in zip(a, b, may) if not m), "a part has moved that should stay"
     small = [p for p, m in zip(b, may) if m]
     for p in small:
-        assert place.movable(p, o) == "yes", "%s stands at an odd angle" % p.ref
+        assert place.movable(p, o) in ("small", "large"), "%s stands at an odd angle" % p.ref
     for i, p in enumerate(small):
         for q in small[:i]:
             assert p.side != q.side or distance(p, q) > o["gap_mm"] - 1e-3, "%s and %s are too close" % (p.ref, q.ref)
@@ -88,6 +90,62 @@ def test_mirror(d):
         assert f.read() == b.text, "a board whose parts stay must not change at all"
 
 
+def test_large(d):
+    """FETs and ICs too: first alone, then with the small parts; side, symmetry and gaps hold, and partners end up together"""
+    cfg, b = config.load(HARD + "_all.json"), Board(HARD + ".kicad_pcb")
+    mov, info = place.problem(b, cfg, d)
+    assert (info["moving"], info["large"], info["mirrored"]) == (309, 98, 72), info
+    with open(os.path.join(d, "large.txt")) as f:
+        assert int(f.readline().split()[10]) == 98, "the first problem holds the large parts only"
+    poses, rows = place.anneal(cli.binary("kpl"), d, 15000, 1, 8000)
+    out = os.path.join(d, "large.kicad_pcb")
+    place.write(b, mov, poses, out)
+    check(HARD + ".kicad_pcb", out, cfg)
+    assert rows["placed"]["hard"] < 1e-6 and rows["placed"]["cost"] < rows["input"]["cost"]
+    new, old = [{p.ref: p for p in place.parts(x)} for x in (Board(out), b)]
+    assert math.dist(new["U101"].mid, old["U101"].mid) > 0.1 and new["J1"].mid == old["J1"].mid
+    for r, sx, sy in (("U201", -1, 1), ("U301", 1, -1), ("U401", -1, -1)):
+        x, y = [v - 100 for v in new["U101"].mid]
+        assert any(math.hypot(new[r].mid[0] - 100 - i * x, new[r].mid[1] - 100 - j * y) < 1e-4 for i in (1, -1) for j in (1, -1)), r
+
+
+def test_wide(d):
+    """Strips of wide copper join their parts, keep off other nets, and stay in the file until the parts are placed again"""
+    cfg, b, out = config.load(HARD + "_all.json"), Board(HARD + ".kicad_pcb"), os.path.join(d, "wide.kicad_pcb")
+    cfg["place"]["wide"][0].update(nets="PH_U")
+    everything = place.parts(b)
+    found = wide.strips(b, everything, cfg)
+    assert len(found) == 4 and all(s["joined"] and 1 < s["width"] <= 2 for s in found), found
+    for s in found:
+        ring = s["outline"]
+        for p in everything:
+            for q in p.pads:
+                if q.net == s["net"] and p.ref[0] == "Q":
+                    assert min(to_line(q.x, q.y, *u, *v) for u, v in zip(ring, ring[1:] + ring[:1])) < 1.2 or inside(q.x, q.y, ring), (p.ref, s["net"])
+                if q.npth:
+                    assert min(to_line(q.x, q.y, *u, *v) for u, v in zip(ring, ring[1:] + ring[:1])) > q.drill / 2 + 0.85, "too close to a screw"
+    wide.draw(b, found)
+    b.save(out)
+    c = Board(out)
+    assert [(z.net, z.layers) for z in c.zones if z.name == WIDE] == [(s["net"], ["F.Cu"]) for s in found]
+    mov = [p for p in place.parts(c) if place.movable(p, cfg["place"])]
+    place.write(c, mov, [(*p.mid, p.rot) for p in mov], os.path.join(d, "again.kicad_pcb"))
+    with open(os.path.join(d, "again.kicad_pcb")) as f:
+        assert f.read().split() == b.text.split(), "strips of an earlier placement have to go"
+
+
+def test_joined(d):
+    """Without the small parts, a net goes on through a resistor in it"""
+    b, cfg = Board(HARD + ".kicad_pcb"), config.load(HARD + "_all.json")
+    everything = place.parts(b)
+    kinds = {k: [p for p in everything if place.movable(p, cfg["place"]) == k] for k in ("small", "large")}
+    nets = sorted({q.net for p in everything for q in p.pads if q.net})
+    joined, crowd = place.without(kinds["small"], kinds["large"], nets, [2 * (n == "GND") + ("V" in n and "/V" not in n) for n in nets])
+    end = lambda n: joined.get(n, n)
+    r = next(p for p in kinds["small"] if p.ref == "R101")
+    assert end(r.pads[0].net) == end(r.pads[1].net) and "GND" not in joined and max(crowd.values()) <= 2
+
+
 SMALL = """(kicad_pcb (version %s) (generator pcbnew)
   (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user) (47 "F.CrtYd" user))
   (footprint "l:R_0402" (layer "F.Cu") %s (property "Reference" "R1" (at 0 -1 30) (layer "F.SilkS"))
@@ -119,10 +177,10 @@ def test_formats(d):
         with open(path, "w") as f:
             f.write(SMALL % (version, at % 5, at % 9, ""))
         b = Board(path)
-        assert [place.movable(p, o) for p in place.parts(b)] == ["yes", ""], "a locked part stays"
+        assert [place.movable(p, o) for p in place.parts(b)] == ["small", ""], "a locked part stays"
         p = place.parts(b)[0]
         assert math.hypot(p.mid[0] - 5.2, p.mid[1] - 5) < 1e-9
-        assert place.movable(p, o) == "yes"
+        assert place.movable(p, o) in ("small", "large")
         place.write(b, [p], [(12, 8, 1)], out)      # a quarter turn, counter-clockwise on the screen
         q = place.parts(Board(out))[0]
         assert math.hypot(q.mid[0] - 12, q.mid[1] - 8) < 1e-5 and q.a == 90
@@ -144,7 +202,7 @@ def test_tracks(d):
 
 
 if __name__ == "__main__":
-    for test in (test_demo, test_mirror, test_partners, test_formats, test_tracks):
+    for test in (test_demo, test_mirror, test_large, test_wide, test_joined, test_partners, test_formats, test_tracks):
         with tempfile.TemporaryDirectory() as tmp:
             test(tmp)
-    print("ok: placement, mirrored parts, formats of KiCad 10 and 11")
+    print("ok: placement, large parts, mirrored parts, formats of KiCad 10 and 11")

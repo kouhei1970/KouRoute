@@ -1,6 +1,6 @@
 # Routing a board with KouRoute: steps for AI agents
 
-You were asked to route a KiCad board whose parts are already placed. (If you were also asked to place the small parts, do step 3b as well.) Follow these steps in order. Talk to the person in their own language.
+You were asked to route a KiCad board whose parts are already placed. (If you were also asked to place parts, do step 3b as well.) Follow these steps in order. Talk to the person in their own language.
 Run every command from this folder (the KouRoute folder), and give the full path of the board where it says `BOARD`.
 
 ## Rules
@@ -59,12 +59,14 @@ Ask only what the person has not told you and the board does not show:
 - Are there large pads for heat or ground, such as the one under a QFN? KouRoute adds no vias for heat or current. Such a pad may end up joined by one thin track, and the DRC does not object. `via_in_pad` allows vias in pads (the board house must fill and cap them), but does not make sure that a large pad gets any. The person can put vias there in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - If tracks are already drawn: keep them (`--keep-tracks`) or route them again?
 
-## 3b. Only if the person asked you to place the small parts
+## 3b. Only if the person asked you to place parts
 
-`kouroute place` moves parts with two pads (capacitors, resistors) and leaves the rest. It keeps every part on its side of the board. Ask, if it is not clear:
+`kouroute place` moves small parts with two pads (capacitors, resistors) and leaves the rest, unless `large` in the settings names ICs, transistors and other large parts. It keeps every part on its side of the board. Never list connectors, mounting holes or pads for wires under `large`. Ask, if it is not clear:
 
 - Which parts may move (`parts`), and which must stay (`stay`, or locked in KiCad)?
 - Which small parts belong next to another part (`near`)? Look at the schematic or the net names for gate resistors, bootstrap capacitors, feedback dividers, crystal load capacitors, sense resistors and terminations, propose a list, and let the person confirm it. KouRoute cannot tell what a part is for.
+- If large parts may move: which circuits belong together, where does the high current flow, what has to stay apart? Write that as `near`, `short` and `apart`, show the list to the person and let them confirm it. `examples/kouesc_hard/kouesc_hard_all.json` is an example.
+- Which nets need wide copper (`wide`), from which parts to which, and how wide? KouRoute does not calculate the width: it has to come from the person. `place` prints how wide each strip became. Report every strip that is narrower than asked.
 - Is the board symmetric on purpose (`mirror`)?
 - If tracks are already drawn: may they be dropped (`--drop-tracks`)? They do not fit any more once parts move.
 

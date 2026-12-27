@@ -15,6 +15,7 @@
 |---|---|
 | `kouesc_hard.kicad_pcb`、`.kicad_pro` | 配線前の基板と設計ルール |
 | `kouesc_hard.json` | KouRouteの設定 |
+| `kouesc_hard_all.json` | FETやICも `place` で置き直すときの設定 |
 | `result.svg` | 下の命令で配線した結果の図 |
 | `result.json` | 下の命令で配線した結果の数字 |
 
@@ -74,6 +75,23 @@ venv/bin/python kouroute route out/kouesc_placed.kicad_pcb -c examples/kouesc_ha
 - 設定では、4つのモータ回路の対称を保ち、ゲート抵抗をFETの近くに、ブートストラップ用のコンデンサをドライバの近くに置くよう頼んでいます。目標より遠い部品も少し残ります。
 - FETからモータ用パッドへの広い銅箔の場所には、部品を置かないよう `keepouts` に書いてあります。
 - 電気的によい配置かどうかは、確かめていません。
+
+## FETやICも置き直す
+
+コネクタ、端子、取り付け穴、書き込み用パッドのほかの309個を、全部置き直すこともできます。
+
+```
+venv/bin/python kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/kouesc_hard/kouesc_hard_all.json -o out/kouesc_all.kicad_pcb --seeds 8
+venv/bin/python kouroute route out/kouesc_all.kicad_pcb -c examples/kouesc_hard/kouesc_hard_all.json -o out/kouesc_all_routed.kicad_pcb
+```
+
+数字と図は、[KouRouteのREADME](../../README.md#icやfetも置き直したとき)にあります。`kouesc_hard_all.json` の `near` と `short` は、回路の決まりを書いたものです。
+
+- FETは、つながるモータのパッド、電流検出の抵抗、電源のコンデンサの近く
+- 電池の電流が通る抵抗と保護用のダイオードは、電池のパッドの近く
+- 電源回路のコイルとコンデンサは、そのICの近く
+
+`wide` は、FETからモータのパッドまでの銅箔（目標の幅2mm）です。電池の電流は、内層4のVBATの面で配ります。
 
 ## 入っていないもの
 
