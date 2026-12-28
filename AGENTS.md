@@ -109,6 +109,7 @@ If the person said to decide yourself, or does not answer, choose, and list ever
 **3. Give the parts with a set place their place**, with `at`: connectors, mounting holes, pads for wires, antennas, buttons. `x` and `y` are the middle of the part on the board (the numbers that `parts` shows), in KiCad's coordinates, where y goes down. `angle` is 0, 90, 180 or 270, counterclockwise as in KiCad.
 
 - Put mounting holes in the corners first, or in the corners that a long connector leaves free. Give each a square in `keepouts` (one entry for side `F`, one for `B`) as large as the head of the screw or the nut, and set `npth_clearance_mm` so that no track runs under the head.
+- Alignment marks (fiducials) need no `at`: KouRoute puts them near the corners by itself. If the person wants them on the frame around the boards, set `"marks": "stay"`.
 - Then put connectors on the edges, with their opening to the outside. Find the opening from the footprint: the pads of a side-entry connector are on the inner side. If the footprint is only a row of pads, choose the angle that gives the shortest connections, and put it in the report as something to check.
 - A part without a courtyard is taken as its pads plus 0.1 mm. If its body is larger, keep room for it yourself.
 - Spread connectors so that each is near the chip it serves, and no net has to cross the whole board.

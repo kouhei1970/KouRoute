@@ -23,11 +23,11 @@ class BoardError(Exception):
 
 
 class Pad:
-    """polys: {layer: [polygon, ...]}; axis: direction in which a long pad points"""
+    """polys: {layer: [polygon, ...]}; axis: direction in which a long pad points; clearance: one of its own, or 0"""
 
-    def __init__(self, x, y, net, npth, drill, polys, axis, uid):
+    def __init__(self, x, y, net, npth, drill, polys, axis, uid, clearance=0.0):
         self.x, self.y, self.net, self.npth, self.drill = x, y, net, npth, drill
-        self.polys, self.axis, self.uid = polys, axis, uid
+        self.polys, self.axis, self.uid, self.clearance = polys, axis, uid, clearance
 
 
 class Track:
@@ -216,7 +216,7 @@ class Board:
             polys[lay] = [[self._to_board(px, py, x, y, ang) for px, py in p] for p in self._shape(stack.get(lay, base))]
         w, h = base["size"][:2]
         axis = G.rotate(*((1, 0) if w >= h else (0, 1)), ang)
-        self.pads.append(Pad(x, y, self._net(n), n[2] == "np_thru_hole", d, polys, axis, self._uid(n)))
+        self.pads.append(Pad(x, y, self._net(n), n[2] == "np_thru_hole", d, polys, axis, self._uid(n), float(n.val("clearance", 0) or 0)))
 
     @staticmethod
     def _to_board(px, py, x, y, ang):

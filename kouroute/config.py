@@ -30,6 +30,7 @@ DEFAULTS = {
         "large": [],             # larger parts to place too, such as ["U*", "Q*", "L*"]; best leave connectors and holes to people
         "at": [],                # [{"part": "J1", "x": 10, "y": 3, "angle": 90}]: put this part there first, with its middle on x, y
         "stay": [],              # references that stay where they are all the same
+        "marks": "corners",      # alignment marks (fiducials): "corners" puts them near the corners first; "stay" leaves them, on the board or beside it
         "gap_mm": 0.2,           # smallest distance between two courtyards
         "ic_gap_mm": 0.6,        # the same next to ICs and connectors (5 pads or more), so that a via fits between
         "good_gap_mm": 0.5,      # the distance to aim for
@@ -105,6 +106,8 @@ def load(path=None):
             raise ConfigError('every entry of "keepouts" needs "side" ("F" or "B") and "box" ([x1, y1, x2, y2])')
     if place.get("mirror", "") not in ("", "x", "y", "xy"):
         raise ConfigError('"mirror" is "", "x", "y" or "xy"')
+    if place.get("marks", "corners") not in ("corners", "stay"):
+        raise ConfigError('"marks" is "corners" or "stay"')
     for k, v in user.items():
         if k in ("router", "place"):
             cfg[k].update({a: b for a, b in v.items() if not a.startswith("_")})

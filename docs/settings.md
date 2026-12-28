@@ -73,6 +73,7 @@
 | `large` | なし | 動かしてよい大きな部品。ICやFETなど、パッドがいくつあってもよい。フットプリントの名前か部品番号。例 `["U*", "Q*"]`。コネクタ、取り付け穴、線を付けるパッドは入れない |
 | `at` | なし | 決めた座標に置く部品。例 `[{"part": "J1", "x": 17, "y": 24.4, "angle": 90}]`。最初にそこへ置き、あとは動かさない。`x` と `y` は部品（コートヤード）の中央で、KiCadと同じ座標（下が正）。`angle` は90の倍数で、KiCadと同じく左回り。面は変わらない |
 | `stay` | なし | `parts` や `large` に合っても動かさない部品番号 |
+| `marks` | `"corners"` | 位置合わせマーク（フィデューシャル）の置き方。`"corners"` は、ほかの部品より先に基板の隅の近くへ置く（端から4mm、3個なら3つの隅、2個なら対角）。動かすのは、基板の外にあるものと、`parts` か `large` に合うものだけ。固定したもの、`at` や `stay` に書いたものは動かさない。`"stay"` は、今の場所に残す。基板を並べる枠のほうにマークを置く人は、これを使う |
 | `near` | 下の説明 | 近くに置く部品の組。書くと既定値と入れ替わる |
 | `apart` | なし | 離しておく部品の組。例 `[{"part": "L*", "from": "Y*", "mm": 5}]`。外形どうしの距離で、目標 |
 | `short` | なし | とくに短くしたいネット。例 `[{"nets": "MOTOR_*", "weight": 3}]`。重みは、ほかの線の何倍に数えるか |
@@ -159,6 +160,7 @@ These go inside `"place": { ... }`. Only `kouroute place` uses them; `route` doe
 | `large` | none | Large parts that may move: ICs, transistors and so on, with any number of pads, by footprint name or reference, e.g. `["U*", "Q*"]`. Leave out connectors, mounting holes and pads for wires |
 | `at` | none | Parts with a set place, e.g. `[{"part": "J1", "x": 17, "y": 24.4, "angle": 90}]`. They are put there first and then stay. `x` and `y` are the middle of the part (its courtyard) in KiCad's coordinates, y going down; `angle` is a multiple of 90, counterclockwise as in KiCad. The side does not change |
 | `stay` | none | References that stay although they match `parts` or `large` |
+| `marks` | `"corners"` | What to do with alignment marks (fiducials). `"corners"` puts them near the corners of the board before anything else (4 mm from the edges; three marks take three corners, two take a diagonal). Only marks beside the board, or named by `parts` or `large`, move; marks that are locked or named in `at` or `stay` do not. `"stay"` leaves them where they are, for people who put the marks on the frame around the boards |
 | `near` | see below | Parts that belong close together; replaces the default list |
 | `apart` | none | Parts to keep away from each other, e.g. `[{"part": "L*", "from": "Y*", "mm": 5}]`; a goal, from courtyard to courtyard |
 | `short` | none | Nets that should be especially short, e.g. `[{"nets": "MOTOR_*", "weight": 3}]`; the weight says how many times their length counts |

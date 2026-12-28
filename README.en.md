@@ -231,6 +231,7 @@ python3 kouroute place examples/kouesc_hard/kouesc_hard.kicad_pcb -c examples/ko
 
 - **Yours to decide**: where connectors, mounting holes and pads for wires are, and the side of every part. Set the places in KiCad, or give coordinates with `at` in the settings.
 - **Parts that are not placed yet** may stay in the heap beside the outline. If a part there is in none of `parts`, `large` and `at`, KouRoute stops and names it.
+- **Alignment marks** (the fiducials that assembly machines look for) go near the corners of the board, far from each other, before anything else is placed. Locked marks stay. If your marks belong on the frame around the boards, `"marks": "stay"` leaves them beside the board.
 - **Write the rules of your circuit into the settings.** KouRoute does not understand the circuit; without rules it only sees what is connected to what.
 
 ```json

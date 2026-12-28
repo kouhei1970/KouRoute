@@ -155,10 +155,10 @@ def export(b, out_dir, cfg, retry=False):
     items = {}      # net -> list of {"cells": array of layer*NN+cell, "pad", "plane"}
     nn = gr.nx * gr.ny
 
-    def stamp(polys, net, li, copper=True, block_vias=True):
+    def stamp(polys, net, li, copper=True, block_vias=True, clear=0.0):
         """Reserve the space around copper and return the cells it covers."""
         v = nid(net) if net else -1
-        hn = (rules(net)["c"] if net else dc) - dh
+        hn = max(rules(net)["c"] if net else dc, clear) - dh
         cells = []
         for poly in polys:
             j, i, m = gr.mask(poly, hn + rqt + margin)
@@ -197,7 +197,7 @@ def export(b, out_dir, cfg, retry=False):
         for li, layer in enumerate(layers):
             if layer not in p.polys or p.npth:
                 continue
-            cells += stamp(p.polys[layer], p.net, li) + anchor(p.x, p.y, li)
+            cells += stamp(p.polys[layer], p.net, li, clear=0 if p.net else p.clearance) + anchor(p.x, p.y, li)     # alignment marks ask for more room
             if not cfg["via_in_pad"]:
                 for poly in p.polys[layer]:
                     j, i, m = gr.mask(poly, max_via + 0.05)
