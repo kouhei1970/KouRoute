@@ -172,18 +172,19 @@ PYTHON=venv/bin/python sh tests/try.sh
 
 ### KiCadの版と、確かめた範囲
 
-2026年12月26日の時点です。
+2026年12月28日の時点です。
 
 | KiCad | DRCと銅箔の流し込み | 確かめたこと |
 |---|---|---|
-| 11の開発版（2026年12月25日のnightly、`11.0.0-rc1-489-ged28852a11`） | `kicad-cli` | macOS 27で、見本2枚とKouESCの難しい例。RC1そのものと正式版では未確認 |
+| 11.0.0 RC1 | `kicad-cli` | macOS 27.3で、見本2枚と、`place` で置いたKouESCの難しい例。正式版では未確認 |
+| 11の開発版（2026年12月25日のnightly、`11.0.0-rc1-489-ged28852a11`） | `kicad-cli` | macOS 27で、見本2枚とKouESCの難しい例 |
 | 10（安定版の最新。[10.0.9は2026年12月12日に公開](https://www.kicad.org/blog/2026/12/KiCad-10.0.9-Release/)） | `kicad-cli` | 10.0.9（macOS 27）と10.0.8（開発中のUbuntu 27.04）で、見本2枚とKouESCの難しい例 |
 | 9 | `pcbnew` | 9.0.8（Ubuntu 26.04）で、見本2枚とKouESCの難しい例 |
 | 8 | `pcbnew` | 8.0.8（Ubuntu 25.04）で、見本2枚とKouESCの難しい例 |
 | 7 | `pcbnew` | 7.0.11（Ubuntu 24.04）で、見本2枚とKouESCの難しい例 |
 
 - 上の表のどの版でも、3枚とも最後まで動き、未接続0・DRCエラー0になりました。この表は、配線（`route`）を確かめた範囲です。
-- 部品の配置（`place`）は、LinuxのKiCad 7.0.11、8.0.8、9.0.8、10.0.8で確かめました。4層の見本を置き直した基板も、部品を外に積んでから置いた基板も、`place` で置いたKouESCの難しい例も、どの版でも配線して未接続0・DRCエラー0です。macOSとKiCad 11では、配置はまだ試していません。KiCad 11の書き方には、試験用の小さなファイルで合わせてあります。
+- 部品の配置（`place`）は、LinuxのKiCad 7.0.11、8.0.8、9.0.8、10.0.8で確かめました。4層の見本を置き直した基板も、部品を外に積んでから置いた基板も、`place` で置いたKouESCの難しい例も、どの版でも配線して未接続0・DRCエラー0です。macOS 27.3では、KiCad 10.0.8と11.0.0 RC1で、4層の見本を置き直した基板と、`place` で置いたKouESCの難しい例が、同じ結果になりました。部品を外に積んだ状態からの配置は、macOSでは11.0.0 RC1だけで確かめました（結果は同じです）。KiCad 11の正式版は、まだ試していません。
 - KiCad 11は、10とは別の場所に入れて試しました。このときは `KICAD_CLI` に11の `kicad-cli` を指定します。指定しないと、いつもの場所の10が使われます。
 - `pcbnew` のPythonモジュールは、[KiCad 11でなくなる予定](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/)です。そのためKouRouteは、基板ファイルを自分で読み書きし、10以降では `pcbnew` を使いません。
 - Windowsと、LinuxのKiCad 11ではまだ試していません。動いた、動かなかったの報告を歓迎します。
@@ -426,6 +427,77 @@ python3 kouroute render BOARD.kicad_pcb OUT.svg   # 図だけ
 - KiCadRoutingToolsは、標準の動きで、内層4にVBATの面を足し、内層1にも信号を少し通しました。
 - 差動ペアや長さ合わせが要る基板には、それができるKiCadRoutingToolsのほうが向いています。
 
+### ほかの配置ツールとの比較
+
+2026年12月28日に、部品を自動で置ける公開のツール8本と、KouRoute 0.5.1を、同じ基板で動かしました。3枚とも未接続0・エラー0で配線できたのは、KouRouteとPCBCraftの配置だけです。置く速さは、PCBCraftのほうがずっと上です。
+
+![9本のうち8本のツールが、4層の見本に部品を置いた結果。表の面。](docs/images/placers.svg)
+
+図は、4層の見本の表の面です。Place and Route Pluginは、この大きさの基板には収まりませんでした。
+
+どの数字も「未接続 / DRCエラー / ビア / 線の合計mm」です。KiCad 10.0.8のDRCで、同じ設計ルールを使って数えています。
+
+| 配置したツール | 4層の見本、KouRouteで配線 | 4層の見本、Freeroutingで配線 | Tigard、KouRouteで配線 | Tigard、Freeroutingで配線 |
+|---|---|---|---|---|
+| 元の配置（基板の作者） | 0 / 0 / 111 / 582 | 0 / 0 / 67 / 861 | 0 / 0 / 215 / 1264 | 0 / 0 / 120 / 1709 |
+| KouRoute 0.5.1 | 0 / 0 / 100 / 500 | 0 / 0 / 88 / 658 | 0 / 0 / 247 / 1439 | 0 / 0 / 171 / 1875 |
+| [PCBCraft 0.1.12](https://github.com/hardcraft-ai/pcbcraft) | 0 / 0 / 123 / 592 | 0 / 0 / 106 / 767 | 0 / 0 / 283 / 1535 | 0 / 0 / 171 / 1968 |
+| [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools) `1dc0899` | 5 / 0 / 92 / 412 | 4 / 0 / 69 / 595 | 0 / 0 / 236 / 1388 | 0 / 0 / 161 / 1872 |
+| [CadMust-Neo](https://github.com/remiblokker/CadMust-Neo) `bbed168` | 14 / 0 / 95 / 422 | 9 / 0 / 73 / 580 | 0 / 0 / 301 / 1794 | 0 / 0 / 174 / 2084 |
+| [kicad-tools 0.39.0](https://github.com/rjwalters/kicad-tools) | 10 / 14 / 152 / 890 | 10 / 14 / 102 / 1034 | 重なりあり | 重なりあり |
+| [Open Auto Router](https://github.com/semmelrinde/OpenAutoRouter) `a8b0501` | 18 / 0 / 73 / 268 | 17 / 0 / 58 / 420 | 7分で終わらず | 6 / 4 / 161 / 1960 |
+| [Place and Route Plugin 0.4.0](https://github.com/rschiefarch/place-route-kicad) | 収まらず | 収まらず | 収まらず | 収まらず |
+| [atoplace](https://github.com/glovepost/atoplace) `722be5a` | 1個が基板の外 | 1個が基板の外 | 5個が基板の外 | 5個が基板の外 |
+| [pyplacer](https://github.com/ajokela/pyplacer) `34baa02` | 重なりあり | 重なりあり | 15分で終わらず | 15分で終わらず |
+
+大きな見本は、乱数を変えて3回置き、どれもFreeroutingで配線しました（CadMust-NeoとPlace and Route Pluginは1回だけ配線）。
+
+| 配置したツール | 1回目 | 2回目 | 3回目 | 基板の外に残った部品 |
+|---|---|---|---|---|
+| KouRoute 0.5.1 | 0 / 0 / 443 / 6521 | 0 / 0 / 422 / 6429 | 0 / 0 / 416 / 5235 | 0 |
+| PCBCraft 0.1.12 | 0 / 0 / 478 / 6195 | 0 / 0 / 466 / 5483 | 0 / 0 / 429 / 5467 | 目印3個 |
+| KiCadRoutingTools | 0 / 0 / 407 / 6757 | 0 / 0 / 461 / 6438 | 1 / 0 / 450 / 6966 | 0 |
+| CadMust-Neo | 1 / 1 / 488 / 5901 | - | - | 0 |
+| Place and Route Plugin 0.4.0 | 1 / 8 / 452 / 6365 | - | - | 0 |
+| 元の配置（基板の作者） | 0 / 0 / 450 / 6021 | - | - | 0 |
+
+- **4層の見本**: KouRouteの `examples/demo_4layer`。34×26mm、動かす部品は29個。
+- **Tigard**: 公開されているハードウェア [Tigard](https://github.com/tigard-tools/tigard)。46×46mm、4層、動かす部品は73個。
+- **大きな見本**: Place and Route Pluginに付いている見本。90×80mm、部品は86個、信号の層は2つ。
+
+置く時間は、4コアのクラウドで、ほかの計算と同時に動かして測ったおおよその値です。
+
+| ツール | ライセンス | 置く時間（秒、上の3枚の順） | 気づいたこと |
+|---|---|---|---|
+| KouRoute 0.5.1 | MIT | 8 / 38 / 185-295 | 6通り置いて試しに配線し、1番よいものを選ぶ。大きな見本では、標準の設定だと自分の配線（`route`）が終わらなかった |
+| PCBCraft 0.1.12 | Apache-2.0 | 2 / 10 / 2 | とても速い。Tigardは標準の設定だと部品が重なったので、間隔を詰める設定にした（`--style compact --spacing 0.1 --effort 4`） |
+| KiCadRoutingTools `1dc0899` | MIT | 56 / 182 / 374 | 部品のまとまりを、AIか人が先に書く使い方。Tigardは作者が付けている例を使い、ほかの2枚は、この比較のために回路から機械的に作った |
+| CadMust-Neo `bbed168` | MIT | 13 / 39 / 51 | KiCadのプラグイン。Tigardでは3回のうち2回、部品のパッドが重なった |
+| kicad-tools 0.39.0 | MIT | 600 / 600 / 600 | KiCad用の道具の集まりで、配置はその1つ。600秒で止めたので、最後まで動かせばよくなるかもしれない |
+| Open Auto Router `a8b0501` | GPL-3.0 | 12 / 27 / 45 | KiCadのプラグイン。コネクタは人が置く考え方で、Tigardでは部品を1つ裏へ移した |
+| Place and Route Plugin 0.4.0 | GPL-3.0 | - / - / 90 | 部品の間に配線の通り道を空けて置くので、小さい2枚には収まらなかった。配線までする道具で、作者の例は未接続0（下に説明） |
+| atoplace `722be5a` | MIT | 14 / 30 / 24 | 開発の初めの段階と作者が書いている |
+| pyplacer `34baa02` | BSD-3-Clause | 233 / >900 / >900 | 部品は表だけに置き、向きは変えない。部品の多い2枚は15分で終わらなかった |
+
+- **KouRouteに有利な所**: 4層の見本はKouRouteのために作った基板です。KouRouteは、中で6通りを試し、自分の配線で選びます。その配線で数えた列は、特に有利です。KouRouteの設定も、KouRouteを作った側が書きました。
+- **KouRouteに不利な結果**: Tigardでは、KiCadRoutingToolsの配置のほうが少し短い線で済み、人の配置はどのツールよりも短い線で済みました。大きな見本は、標準の設定だとKouRoute自身の配線（`route`）が終わらないので、Freeroutingで配線しました（3回目の配置は、`retry_width` で電源の線を細くしてよい設定にすると、`route` でも未接続0になりました）。線の長さの平均もPCBCraftより少し長く、置く速さはPCBCraftのほうがずっと上です。
+- **大きな見本**: PCBCraftの配置は、3回とも未接続0・エラー0でした。ただし、配線しない位置合わせの目印3個は、3回とも基板の外に残りました。KouRouteの配置も3回とも未接続0・エラー0で、目印も中に入りました。KiCadRoutingToolsの配置は、2回が未接続0で、1回は1か所残りました。
+- **目印のまわり**: 大きな見本では、KiCadRoutingTools、CadMust-Neo、Place and Route Pluginの配置で、目印に近すぎる線のエラーが合わせて55件出ました。目印のまわりの広い間隔がFreeroutingに伝わらないためで、配置のせいではないので、表の数には入れていません。
+- **Place and Route Plugin**: この道具は、自分の配線と組み合わせて使うものです。ここでは配置だけを比べたので、不利な条件です。作者が公開している配線ずみの例（76.7×72mm）は、KiCad 10.0.8で数えて未接続0でした。面につながるパッドの線が足りない所は13か所あります。表の「元の配置」は、この例の部品の置き方を、Freeroutingで配線し直したものです。
+- **そろえた条件**: コネクタと取り付け穴は、元の場所に固定しました（Place and Route Pluginは大きな見本のピンヘッダ2個を、atoplaceはTigardのコネクタ1個を動かしました）。ほかの部品は、全部を基板の外に出した状態から始めました。部品の位置だけを同じ基板に写し、そのあと配線しています。
+- **運の差**: 乱数を使うツールは3回動かし、KouRouteの配線で未接続、エラー、線の長さの順に見て、1番よいものを載せました。KouRoute、kicad-tools、atoplaceは1回です。大きな見本では、KouRoute、PCBCraft、KiCadRoutingToolsの3回分を全部載せました。Place and Route Pluginは、重なりが1番少ない2回目です。
+- **元からあるエラー**: Tigardには、元の基板からあるエラーが少しあります。それは引いて数えました。Open Auto Routerの4つとkicad-toolsの14は、配置のときに銅箔が基板の端に近づきすぎたエラーです。
+- **Freerouting**: 2026年12月26日の版（`79d9e32`）です。仕上げの最適化は切り、小さい2枚は8分、大きな見本は15分を上限にしました。15分で終わらなかったものは、35分まで延ばしてやり直しています（KouRouteの1回目、KiCadRoutingToolsの2回目と3回目、CadMust-Neo）。GNDと電源の面がある層には、信号の線を通さない設定です。
+- ほかのツールは、ほぼ標準の設定で動かしました。使い慣れた人なら、もっとよい結果になるかもしれません。3枚だけの比べ方なので、ほかの基板で同じ順になるとは限りません。
+
+説明を読んだだけで、動かしていないもの:
+
+- [Smart Placer](https://github.com/bouraschihab1-star/kicad-smart-placer): 使ってよい条件が書かれていないので、動かしていません。
+- [Quilter](https://quilter.ai/free-ai-pcb-design): 配置と配線をするクラウドのサービス。KiCadのファイルを読めます。
+- [DeepPCB](https://deeppcb.com/ai-powered-pcb-placement-by-deeppcb/): 配置と配線をするクラウドのサービス。
+- [Allegro X AI](https://resources.pcb.cadence.com/blog/2024-generative-ai-for-pcb-design-with-allegro-x-ai): Cadenceの設計ソフトの、自動配置の機能。
+- [Flux](https://www.flux.ai/docs/tutorials/copilot-use-cases/auto-layout): ブラウザで使う設計ソフトの、自動レイアウトの機能。
+
 ## 限界
 
 - 差動ペアと長さ合わせはしません。USBやカメラなどの高速な線は、手で引いて `--keep-tracks` で残してください。
@@ -439,7 +511,7 @@ python3 kouroute render BOARD.kicad_pcb OUT.svg   # 図だけ
 - 線の位置は0.05mmの格子に乗ります。
 - カスタムルール（`.kicad_dru`）は、引くときには読みません。最後のDRCでは効くので、違反した線は消して引き直します。
 - KiCad 5までの古い形式、拡大・縮小したフットプリント、銅箔層の楕円には対応していません。
-- 大きい基板では時間がかかります。
+- 大きい基板では時間がかかります。信号に使える層が2つだけで部品が多い基板では、`route` が終わらないことがあります（[ほかの配置ツールとの比較](#ほかの配置ツールとの比較)の大きな見本では、標準の設定ではつながらない所が残りました）。
 
 自動配線の結果は、発注の前に必ず自分の目で確かめてください。
 
