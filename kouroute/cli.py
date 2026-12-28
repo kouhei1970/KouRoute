@@ -14,13 +14,15 @@ from .export_grid import export, split_layers
 from .render import render
 from .routes import read_routes
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 
 
 def binary(name):
-    for p in (os.path.join(ROOT, name), os.path.join(ROOT, name + ".exe")):
-        if os.path.exists(p):
-            return p
+    for d in (ROOT, os.path.join(HERE, "bin")):     # built by make; built by uv or pip
+        for p in (os.path.join(d, name), os.path.join(d, name + ".exe")):
+            if os.path.isfile(p):
+                return p
     sys.exit("%s is not built yet: run `make` in %s" % (name, ROOT))
 
 
@@ -144,6 +146,26 @@ def cmd_route(a):
     return 0 if s["unconnected"] == 0 and s["routing_errors"] == 0 else 1
 
 
+def cmd_demo(a):
+    """Copy a demo board into a new folder and route it"""
+    name = "demo_%dlayer" % a.layers
+    src = next((d for d in (os.path.join(HERE, "examples"), os.path.join(ROOT, "examples")) if os.path.exists(os.path.join(d, name + ".kicad_pcb"))), None)
+    if not src:
+        sys.exit("the demo boards are missing from this copy of KouRoute")
+    if os.path.exists(a.folder):
+        sys.exit("%s exists already: remove it, or name another folder: kouroute demo FOLDER" % a.folder)
+    KiCad()                                         # says so if there is no KiCad, before anything is written
+    os.makedirs(a.folder)
+    for ext in (".kicad_pcb", ".kicad_pro", ".json"):
+        shutil.copyfile(os.path.join(src, name + ext), os.path.join(a.folder, name + ext))
+    board = os.path.join(a.folder, name + ".kicad_pcb")
+    bad = main(["route", board, "-c", os.path.join(a.folder, name + ".json")])
+    print("\n%s\n  before: %s\n  after:  %s   (open it in KiCad)\n  picture: %s"
+          % (("NG: some connections or errors are left", "OK: the demo board is fully routed")[not bad],
+             board, os.path.join(a.folder, name + "_routed.kicad_pcb"), os.path.join(a.folder, name + "_routed.svg")))
+    return bad
+
+
 def count(board, via):
     return sum(t.via == via for t in board.tracks)
 
@@ -174,6 +196,9 @@ def main(argv=None):
     t = sub.add_parser("parts", help="list the parts: reference, value, footprint, side, size and place of the middle, nets")
     t.add_argument("board")
     t.add_argument("--pads", action="store_true", help="also every pad with its place and net")
+    m = sub.add_parser("demo", help="try KouRoute: copy a demo board into a new folder and route it")
+    m.add_argument("folder", nargs="?", default="kouroute-demo", help="new folder; default kouroute-demo")
+    m.add_argument("--layers", type=int, choices=(2, 4), default=4, help="which demo board (default 4)")
     d = sub.add_parser("drc", help="run KiCad's DRC and print a summary")
     d.add_argument("board")
     p = sub.add_parser("render", help="draw every copper layer side by side as SVG")
@@ -187,6 +212,8 @@ def main(argv=None):
         if a.cmd == "place":
             from .place import cmd_place
             return cmd_place(a, config.load(a.config))
+        if a.cmd == "demo":
+            return cmd_demo(a)
         if a.cmd == "parts":
             from .place import listing
             b = Board(a.board)

@@ -27,7 +27,14 @@ venv/bin/pip install numpy
 PYTHON=venv/bin/python sh tests/try.sh
 ```
 
-Go on only if the last line starts with `OK`. If it starts with `NG`, read the log it names; if the cause is not on this computer (KiCad, numpy, compiler), tell the person before you go on. If KiCad is not found, set `KICAD_CLI=/path/to/kicad-cli` (KiCad 7 to 9: `KICAD_PYTHON=/path/to/the/python/that/has/pcbnew`).
+If there is no C compiler or make but `uv` is there, run this instead. uv then downloads a compiler (about 100 MB) and numpy into its cache outside this folder, so tell the person first. Use `.venv/bin/python` wherever the steps below say `venv/bin/python`.
+
+```
+uv sync
+uv run kouroute demo out/demo
+```
+
+Go on only if the last line starts with `OK` (`kouroute demo` says `OK` above the names of the files). If it starts with `NG`, read the log it names; if the cause is not on this computer (KiCad, numpy, compiler), tell the person before you go on. If KiCad is not found, set `KICAD_CLI=/path/to/kicad-cli` (KiCad 7 to 9: `KICAD_PYTHON=/path/to/the/python/that/has/pcbnew`).
 
 ## 2. Look at the board
 

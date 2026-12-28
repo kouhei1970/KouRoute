@@ -10,11 +10,36 @@ KiCadでの基板づくりは、「回路図を描く」「基板の上に部品
 2. **KouRouteを動かす**: そのファイルを指定して、命令を1つ実行します。KouRouteが線を引き、KiCadのDRC（線が近すぎないか、つながっていない所がないかなどの検査）までかけます。
 3. **KiCadで確かめる**: 配線した基板が、別のファイルとしてできます。KiCadで開いて確かめ、必要なら手で直します。元のファイルは変わりません。
 
-使い方は2つあります。おすすめは、KouRouteの取得から配線までを[AIにまかせる](#aiにまかせるおすすめ)方法です。[自分で命令を打つ](#入れ方)方法は、その下にあります。
+すぐに動く所を見たいときは、[まず見本で試す](#まず見本で試す)へどうぞ。
+
+自分の基板での使い方は2つあります。おすすめは、KouRouteの取得から配線までを[AIにまかせる](#aiにまかせるおすすめ)方法です。[自分で命令を打つ](#入れ方)方法は、その下にあります。
 
 ![4層の見本を配線した結果](docs/images/demo_4layer.svg)
 
 見本の基板（34×26mm、4層、47ネット）の結果です。116か所の未接続が、未接続0・DRCエラー0になりました。配線からDRCまで約4秒です。
+
+## まず見本で試す
+
+見本の基板を1枚、自動で配線します。要るのは、KiCad（7以降）と [uv](https://docs.astral.sh/uv/getting-started/installation/) の2つです。uvは、Pythonの道具を1行で動かすためのソフトです。GitとCコンパイラは要りません。
+
+1. **uvを入れる**（まだのとき）。macOSとLinuxでは、ターミナルで次を実行し、ターミナルを開き直します。Homebrewなら `brew install uv` です。
+
+   ```
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+2. **見本を配線する**。
+
+   ```
+   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip kouroute demo
+   ```
+
+3. **KiCadで見る**。最後に `OK` と出たら、新しくできたフォルダ `kouroute-demo` の `demo_4layer_routed.kicad_pcb` をKiCadで開きます。配線する前の `demo_4layer.kicad_pcb` も、同じフォルダにあります。
+
+- **時間**: uvを入れたあとの初めての1回は、Linuxの計算機でもMacBook Airでも20秒以内でした。2回目からは約5秒です。
+- **容量**: Cコンパイラがないパソコンでは、uvが約100MBのコンパイラ（[ziglang](https://pypi.org/project/ziglang/)）を自動で取ってきて、自分の保管場所に置きます。保管場所は全部で約500MBになり、`uv cache clean` で消せます（uvで使うほかの道具の分も消えます）。
+- **うまくいかないとき**: [不具合の報告](https://github.com/kouhei1970/KouRoute/issues/new/choose)に、画面の文をそのまま貼ってください。
+- **動いたとき**: 同じ場所の「使ってみた」で教えてもらえると、とても助かります。
 
 ## AIにまかせる（おすすめ）
 
@@ -102,6 +127,28 @@ AI向けの手順書は [AGENTS.md](AGENTS.md) です。「配線だけ」の流
 ## 入れ方
 
 ここからは、自分で命令を打って使う方法です。
+
+### uvで入れる（おすすめ）
+
+KiCadと [uv](https://docs.astral.sh/uv/getting-started/installation/) があれば、1行で入ります。
+
+```
+uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip
+```
+
+どのフォルダでも `kouroute` で動きます。以下の例の `python3 kouroute` は、`kouroute` に読み替えてください。
+
+```
+kouroute route 基板の名前.kicad_pcb
+```
+
+- **新しい版にする**: 上の行の版の番号を変えて、もう一度実行します。
+- **消す**: `uv tool uninstall kouroute`
+- **ほかの場所のKiCad**: `KICAD_CLI=/path/to/kicad-cli` で指定します。
+
+### リポジトリを取得して使う
+
+中身を読んだり、直したりする人向けです。以下の例の `examples/` も、この方法なら手元にあります。
 
 必要なもの:
 

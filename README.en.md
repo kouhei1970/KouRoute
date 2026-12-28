@@ -10,11 +10,36 @@ Making a board in KiCad goes in this order: draw the schematic, place the parts 
 2. **Run KouRoute.** Run one command with that file. KouRoute draws the tracks and then runs KiCad's DRC, the check for tracks that are too close, pads that are not joined, and so on.
 3. **Check the result in KiCad.** The routed board is a separate, new file. Open it in KiCad, look at it, and correct it by hand where needed. Your original file does not change.
 
-There are two ways to use it. The recommended one is to [let an AI do it](#let-an-ai-do-it-recommended), from getting KouRoute to routing the board. [Typing the commands yourself](#install) is described below that.
+To see it work first, go to [Try it on a demo board](#try-it-on-a-demo-board).
+
+For your own board, there are two ways to use it. The recommended one is to [let an AI do it](#let-an-ai-do-it-recommended), from getting KouRoute to routing the board. [Typing the commands yourself](#install) is described below that.
 
 ![The four-layer demo after routing](docs/images/demo_4layer.svg)
 
 The demo board (34×26 mm, 4 layers, 47 nets) goes from 116 open connections to 0, with 0 DRC errors, in about 4 seconds including DRC.
+
+## Try it on a demo board
+
+This routes one demo board. You need two things: KiCad (7 or later) and [uv](https://docs.astral.sh/uv/getting-started/installation/), a program that runs Python tools with one line. You do not need Git or a C compiler.
+
+1. **Install uv**, if you do not have it. On macOS and Linux, run this in a terminal, then open a new terminal. With Homebrew, it is `brew install uv`.
+
+   ```
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+2. **Route the demo board.**
+
+   ```
+   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip kouroute demo
+   ```
+
+3. **Look at it in KiCad.** When the last lines start with `OK`, open `demo_4layer_routed.kicad_pcb` in the new folder `kouroute-demo`. The board before routing, `demo_4layer.kicad_pcb`, is in the same folder.
+
+- **Time**: on computers that already had uv, the first run took less than 20 seconds (a Linux computer and a MacBook Air), later runs about 5 seconds.
+- **Disk space**: on a computer without a C compiler, uv downloads one by itself ([ziglang](https://pypi.org/project/ziglang/), about 100 MB) and keeps it in its cache. The cache then takes about 500 MB. `uv cache clean` empties it, for other tools that you use with uv as well.
+- **If it does not work**: please paste what the terminal says into a [bug report](https://github.com/kouhei1970/KouRoute/issues/new/choose).
+- **If it works**: tell us with "I tried it" in the same place. It helps a lot.
 
 ## Let an AI do it (recommended)
 
@@ -102,6 +127,28 @@ The steps written for the AI are in [AGENTS.md](AGENTS.md). "Routing only" was t
 ## Install
 
 From here on, this is about typing the commands yourself.
+
+### With uv (recommended)
+
+With KiCad and [uv](https://docs.astral.sh/uv/getting-started/installation/), one line installs it:
+
+```
+uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip
+```
+
+`kouroute` then works in every folder. Where the examples below say `python3 kouroute`, type `kouroute`.
+
+```
+kouroute route YOUR_BOARD.kicad_pcb
+```
+
+- **Newer version**: change the version number in the line above and run it again.
+- **Remove it**: `uv tool uninstall kouroute`
+- **KiCad somewhere else**: set `KICAD_CLI=/path/to/kicad-cli`.
+
+### From a copy of the repository
+
+This is for people who want to read or change the code. It also gives you the `examples/` that are used below.
 
 You need:
 
