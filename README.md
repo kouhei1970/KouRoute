@@ -187,7 +187,7 @@ PYTHON=venv/bin/python sh tests/try.sh
 - 部品の配置（`place`）は、LinuxのKiCad 7.0.11、8.0.8、9.0.8、10.0.8で確かめました。4層の見本を置き直した基板も、部品を外に積んでから置いた基板も、`place` で置いたKouESCの難しい例も、どの版でも配線して未接続0・DRCエラー0です。macOS 27.3では、KiCad 10.0.8と11.0.0 RC1で、4層の見本を置き直した基板と、`place` で置いたKouESCの難しい例が、同じ結果になりました。部品を外に積んだ状態からの配置は、macOSでは11.0.0 RC1だけで確かめました（結果は同じです）。KiCad 11の正式版は、まだ試していません。
 - KiCad 11は、10とは別の場所に入れて試しました。このときは `KICAD_CLI` に11の `kicad-cli` を指定します。指定しないと、いつもの場所の10が使われます。
 - `pcbnew` のPythonモジュールは、[KiCad 11でなくなる予定](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/)です。そのためKouRouteは、基板ファイルを自分で読み書きし、10以降では `pcbnew` を使いません。
-- Windowsと、LinuxのKiCad 11（11.0.0 RC1）では、見本だけを確かめました。2層、4層、小さな部品を置き直した4層の3つとも、uvで入れて配線し、未接続0・DRCエラー0です（2026年12月29日、Windows Server 2025とKiCad 10.0.9、[自動の試験](.github/workflows/check.yml)）。ふだんのWindows 11のパソコンや、大きな基板では、まだ試していません。動いた、動かなかったの報告を歓迎します。
+- Windowsと、IntelのMac（macOS 15、KiCad 10.0.9）と、LinuxのKiCad 11（11.0.0 RC1）では、見本だけを確かめました。2層、4層、小さな部品を置き直した4層の3つとも、uvで入れて配線し、未接続0・DRCエラー0です（2026年12月29日、WindowsはWindows Server 2025とKiCad 10.0.9、[自動の試験](.github/workflows/check.yml)）。ふだんのWindows 11のパソコンや、大きな基板では、まだ試していません。動いた、動かなかったの報告を歓迎します。
 
 ## 使い方
 
