@@ -306,7 +306,9 @@ static void add_history(const Net *n) {
     if (via_occ(n, n->vias[k], &blk) > L) for (int l = 0; l < L; l++) hist[(size_t)l * NN + n->vias[k]] += hf;
 }
 static int by_size(const void *a, const void *b) {  /* small nets first; planes have size -1 */
-  const Net *x = *(Net *const *)a, *y = *(Net *const *)b; return (x->hpwl > y->hpwl) - (x->hpwl < y->hpwl);
+  const Net *x = *(Net *const *)a, *y = *(Net *const *)b;
+  if (x->hpwl != y->hpwl) return (x->hpwl > y->hpwl) - (x->hpwl < y->hpwl);
+  return (x > y) - (x < y);                         /* as in nets.txt: qsort leaves ties to the system otherwise */
 }
 static int by_failure(const void *a, const void *b) {
   const Net *x = *(Net *const *)a, *y = *(Net *const *)b;

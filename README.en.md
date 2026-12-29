@@ -22,7 +22,7 @@ The demo board (34×26 mm, 4 layers, 47 nets) goes from 116 open connections to 
 
 This routes one demo board. You need two things: KiCad (7 or later) and [uv](https://docs.astral.sh/uv/getting-started/installation/), a program that runs Python tools with one line. You do not need Git or a C compiler.
 
-1. **Install uv**, if you do not have it. On macOS and Linux, run this in a terminal, then open a new terminal. With Homebrew, it is `brew install uv`.
+1. **Install uv**, if you do not have it. On macOS and Linux, run this in a terminal, then open a new terminal. With Homebrew, it is `brew install uv`. On Windows, run `winget install --id=astral-sh.uv -e` in PowerShell, then open a new window.
 
    ```
    curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -187,7 +187,7 @@ As of 28 December 2026:
 - Placement (`place`) was tried with KiCad 7.0.11, 8.0.8, 9.0.8 and 10.0.8 on Linux: the four-layer demo placed anew, the same demo starting with its parts in a heap, and the hard KouESC example as placed by `place` were all routed to nothing open and no DRC errors in every version. On macOS 27.3, KiCad 10.0.8 and 11.0.0 RC1 gave the same result for the four-layer demo placed anew and for the hard KouESC example as placed by `place`. Starting with the parts in a heap was tried on macOS with 11.0.0 RC1 only, again with the same result. The final release of KiCad 11 has not been tried yet.
 - KiCad 11 was installed next to 10, in a different place. In that case, set `KICAD_CLI` to the `kicad-cli` of 11; otherwise the 10 in the usual place is used.
 - The `pcbnew` Python module is [planned to be removed in KiCad 11](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/). KouRoute therefore reads and writes the board file itself, and does not use `pcbnew` from KiCad 10 on.
-- Windows, and KiCad 11 on Linux, have not been tried. Reports are welcome, whether it worked or not.
+- On Windows, and with KiCad 11 (11.0.0 RC1) on Linux, only the demo boards have been tried: two layers, four layers, and four layers with the small parts placed anew. Installed with uv, all three were routed to nothing open and no DRC errors (29 December 2026, Windows Server 2025 with KiCad 10.0.9, [automatic check](.github/workflows/check.yml)). An everyday Windows 11 computer and larger boards have not been tried. Reports are welcome, whether it worked or not.
 
 ## Use
 
