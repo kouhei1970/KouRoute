@@ -94,7 +94,7 @@ def cmd_route(a):
     board = Board(start)                            # now with filled planes
     fixed = {t.uid for t in board.tracks}
     print("  open connections %d, errors before routing %d" % (base["unconnected"], base["routing_errors"] + base["other_errors"]))
-    best, radius, history = None, float(cfg["ripup_mm"]), []
+    best, radius, history, thin = None, float(cfg["ripup_mm"]), [], set()
     for c in range(1, int(cfg["cycles"]) + 1):
         t1 = time.time()
         print("cycle %d" % c, flush=True)
@@ -103,11 +103,11 @@ def cmd_route(a):
         g = w("c%d_grid" % c)
         info = export(board, g, cfg, c > 1)
         if info["nets"]:
-            args = [pfr, g, w("c%d_routes.txt" % c), "--iters", r["iterations"], "--time", r["time_limit_s"], "--pf", r["pf_start"],
+            args = [pfr, g, w("c%d_routes.txt" % c), "--iters", r["iterations"], "--time", r["time_limit_s"], "--patience", r["patience"], "--pf", r["pf_start"],
                     "--pf-mul", r["pf_mul"], "--pf-max", r["pf_max"], "--history", r["history"], "--via-cost", r["via_cost"],
-                    "--max-expand", r["max_expand"], "--conflicts", w("c%d_conflicts.txt" % c)]
+                    "--max-expand", r["max_expand"], "--neck", cfg["neck_mm"], "--conflicts", w("c%d_conflicts.txt" % c)]
             run_pfr(args + ["--greedy"] * bool(r["greedy"]) + ["--reroute-all"] * bool(r["reroute_all"]), w("c%d_pfr.log" % c), a.verbose)
-            read_routes(board, w("c%d_routes.txt" % c), info)
+            thin |= read_routes(board, w("c%d_routes.txt" % c), info)
         vio = check(board, "c%d" % c)
         for _ in range(6):                          # removing one item can uncover another violation
             if not clean.strip(board, vio, fixed):
@@ -135,7 +135,8 @@ def cmd_route(a):
     board.save(out)
     copy_rules(src, out)
     s = drc.summary(kicad.check(out, stem + "_drc.json", save=True))
-    s.update(tracks=count(board, False), vias=count(board, True), version=__version__, kicad=kicad.version,
+    necks = sorted({t.net for t in board.tracks if t.uid in thin})
+    s.update(necks=necks, tracks=count(board, False), vias=count(board, True), version=__version__, kicad=kicad.version,
              seconds=round(time.time() - t0, 1), open_before=base["unconnected"], cycles=history)
     with open(stem + "_result.json", "w") as f:
         json.dump(s, f, indent=1)
@@ -143,6 +144,8 @@ def cmd_route(a):
         render(Board(out), stem + ".svg")
     print("\n%s\n  open connections %d (was %d), routing errors %d, other errors %d, warnings %d\n  tracks %d, vias %d, %.0f s"
           % (out, s["unconnected"], base["unconnected"], s["routing_errors"], s["other_errors"], s["warnings"], s["tracks"], s["vias"], s["seconds"]))
+    if necks:
+        print("  thinner than asked for a short way at narrow pins: " + ", ".join(necks))
     return 0 if s["unconnected"] == 0 and s["routing_errors"] == 0 else 1
 
 

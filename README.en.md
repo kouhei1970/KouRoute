@@ -521,7 +521,8 @@ Only read about, not run:
 - Tracks sit on the 0.05 mm grid.
 - Custom rules (`.kicad_dru`) are not read while routing. The DRC does apply them, so tracks that break one are removed and routed again.
 - Not supported: file formats of KiCad 5 and older, scaled footprints, ellipses on copper layers.
-- Large boards take time. On a board with many parts and only two layers for signals, `route` may not finish (with the default settings, connections stayed open on the large demo in [Compared with other placement tools](#compared-with-other-placement-tools)).
+- Large boards take time. Up to 0.6.0, the large demo in [Compared with other placement tools](#compared-with-other-placement-tools), which has two layers for signals, did not finish with the default settings. Since then it does: its author's placement and the one by KouRoute were both routed to nothing open and no routing errors (29 December 2026, Linux with 4 cores, KiCad 10.0.9, both at the same time, 261 s and 415 s). KiCad still reports too few thermal spokes at 25 and 13 pads; before routing it was 1 and 0. Boards with many more parts have not been tried.
+- Where a pin is too narrow for the track of its net, the track is made thinner close to the pad (up to 1 mm by default, [`neck_mm`](docs/settings.md#english)). This includes supply nets. The nets concerned are named at the end: check that the thin piece carries the current.
 
 Always check an autorouted board yourself before ordering it.
 

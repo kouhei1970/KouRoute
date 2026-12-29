@@ -291,21 +291,21 @@ def export(b, out_dir, cfg, retry=False):
     given = {b.layer(k): v for k, v in cfg["layer_cost"].items()}
     cost = [float(given.get(x, 1.15 if x in ("F.Cu", "B.Cu") else 1.0)) for x in layers]
     with open(os.path.join(out_dir, "nets.txt"), "w") as f:
-        f.write("KOUROUTE 1\n%d %d %d %g %g %g %g %g %d\n" % (gr.nx, gr.ny, nl, gr.g, margin, rqt, rqv,
+        f.write("KOUROUTE 2\n%d %d %d %g %g %g %g %g %d\n" % (gr.nx, gr.ny, nl, gr.g, margin, rqt, rqv,
                                                               max_drill + rules.h2h + 0.01, len(out)))
         f.write(" ".join("%g" % c for c in cost) + "\n")
         for net, terms in out:
             r = rules(net)
             hn = r["c"] - dh
-            f.write("NET %d %d %.4f %.4f %d\n" % (ids[net], pnum.get(net, 0), r["w"] / 2 + hn, r["vr"] + hn, len(terms)))
+            f.write("NET %d %d %.4f %.4f %.4f %d\n" % (ids[net], pnum.get(net, 0), r["w"] / 2 + hn, r["vr"] + hn, dw / 2 + hn, len(terms)))
             for cells in terms:
                 li, rest = np.divmod(cells, nn)
                 jj, ii = np.divmod(rest, gr.nx)
                 f.write("T %d " % len(cells) + " ".join("%d %d %d" % t for t in zip(li, jj, ii)) + "\n")
     print("    grid %dx%dx%d, nets %d, terminals %d, tight pads %d"
           % (gr.nx, gr.ny, nl, len(out), sum(len(t) for _, t in out), tight))
-    return {"x0": gr.x0, "y0": gr.y0, "g": gr.g, "layers": layers,
-            "nets": {str(ids[n]): dict(name=n, **{k: rules(n)[k] for k in ("w", "via", "drill")}) for n, _ in out}}
+    return {"x0": gr.x0, "y0": gr.y0, "g": gr.g, "layers": layers, "neck": dw,
+            "nets": {str(ids[n]): dict(name=n, neck=dw, **{k: rules(n)[k] for k in ("w", "via", "drill")}) for n, _ in out}}
 
 
 def join(its):

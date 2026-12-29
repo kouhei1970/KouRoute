@@ -43,6 +43,7 @@
 | `hole_to_hole_mm` | 基板の設定 | 穴と穴 |
 | `npth_clearance_mm` | 間隔と穴の間隔の大きいほう | めっきなしの穴から銅まで。ねじの頭や防振ゴムの分を空けたいときに大きくする |
 | `margin_mm` | 0.02 | 格子の丸め誤差のために足す余裕 |
+| `neck_mm` | 1.0 | ピンが細くて線が出られないとき、パッドの縁からこの距離までだけ、基板の配線の中でいちばん細い幅で引く。ふつうの幅で出られるピンには使わない。使ったネットは終わりに画面へ出し、`_result.json` の `necks` にも書く。`0` なら使わない |
 | `via_in_pad` | `false` | パッドの中のビアを許す。樹脂埋め・ふためっきの製造が必要 |
 | `vias_through_fixed_zones` | `true` | `fixed_zones` の銅箔をほかのネットのビアが貫くことを許す |
 
@@ -55,9 +56,10 @@
 | `cycles` | 8 | 配線・DRC・違反除去・引き直しの最大回数。未接続が0になれば終わる |
 | `ripup_mm` | 1.0 | 3回目以降、つながらないパッドからこの距離を通るネットを引きはがす。進まないと0.5ずつ広げる |
 | `router.iterations` | 150 | 1サイクルの中の繰り返しの上限 |
-| `router.time_limit_s` | 600 | 1サイクルの配線時間の上限（秒）。繰り返しの切れ目で止まる |
+| `router.time_limit_s` | 1800 | 1サイクルの配線時間の上限（秒）。繰り返しの切れ目で止まる |
+| `router.patience` | 60 | この回数くり返しても、取り合いと未接続が減らなければ、そのサイクルを終える。`0` なら最後まで続ける |
 | `router.pf_start`、`pf_mul`、`pf_max` | 0.5、1.5、2000 | 混雑の重みの初期値、毎回の倍率、上限 |
-| `router.history` | 0.3 | 取り合いのたびに増える履歴の値 |
+| `router.history` | 1.0 | 取り合いのたびに増える履歴の値 |
 | `router.via_cost` | 10 | ビア1個の値段（格子何マス分か） |
 | `router.greedy` | `false` | 重なりをまったく許さずに引く |
 | `router.reroute_all` | `false` | 毎回すべてのネットを引き直す（遅い） |
@@ -132,6 +134,7 @@ Keys of a `net_rules` entry: `nets` (names with `*` and `?`; the part after the 
 | `edge_clearance_mm`, `hole_clearance_mm`, `hole_to_hole_mm` | from the board | Copper to edge, copper to hole, hole to hole |
 | `npth_clearance_mm` | the larger of clearance and hole clearance | Copper to unplated holes; raise it for screw heads or grommets |
 | `margin_mm` | 0.02 | Added to every spacing to absorb grid rounding |
+| `neck_mm` | 1.0 | Where a pin is too narrow for the track of its net, use the smallest track width among the nets of the board, up to this far from the edge of the pad. Pins that the full width can leave are not affected. The nets concerned are printed at the end and listed under `necks` in `_result.json`. `0` = never |
 | `via_in_pad` | `false` | Allow vias in pads; needs filled and capped vias |
 | `vias_through_fixed_zones` | `true` | Allow other nets' vias through `fixed_zones` copper |
 
@@ -143,9 +146,10 @@ Keys of a `net_rules` entry: `nets` (names with `*` and `?`; the part after the 
 | `layer_cost` | 1.15 outer, 1.0 inner | Cost of a step per layer; keep it at 1 or more |
 | `cycles` | 8 | Maximum number of route, DRC, clean, reroute rounds; stops when nothing is open |
 | `ripup_mm` | 1.0 | From the 3rd cycle, rip nets this close to an open pad; grows by 0.5 when stuck |
-| `router.iterations`, `router.time_limit_s` | 150, 600 | Limits for one cycle; the time is checked between iterations |
+| `router.iterations`, `router.time_limit_s` | 150, 1800 | Limits for one cycle; the time is checked between iterations |
+| `router.patience` | 60 | End the cycle when contested cells and open connections have not gone down for this many iterations. `0` = go on to the end |
 | `router.pf_start`, `pf_mul`, `pf_max` | 0.5, 1.5, 2000 | Congestion weight: start, growth per iteration, cap |
-| `router.history` | 0.3 | History cost added each time a cell is contested |
+| `router.history` | 1.0 | History cost added each time a cell is contested |
 | `router.via_cost` | 10 | Price of a via, in cells |
 | `router.greedy`, `router.reroute_all` | `false` | Never allow overlaps; reroute every net in every iteration |
 | `router.max_expand` | 6000000 | Cells one search may visit |
