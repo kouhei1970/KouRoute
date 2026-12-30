@@ -13,6 +13,7 @@ from .drc import KiCad
 from .export_grid import export, split_layers
 from .render import render
 from .routes import read_routes
+from .spokes import Spokes, starved
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -59,6 +60,32 @@ def add_planes(board, cfg):
             if not any(z.net == net and layer in z.layers and not z.rule for z in board.zones):
                 board.add_zone(net, layer)
                 print("    added a %s plane on %s" % (net, layer))
+
+
+def mend_spokes(kicad, out, cfg, vio, s, routed):
+    """Give the pads that lost spokes to the tracks another way into their zone; undo it if that does harm."""
+    stem = os.path.splitext(out)[0]
+    board = Board(out)                              # with the final zones
+    n = Spokes(board, cfg).mend(starved(vio))
+    if not n:
+        return s
+    old = [stem + ".kicad_pcb.bak", stem + "_drc.json.bak"]
+    for a, b in zip((out, stem + "_drc.json"), old):
+        shutil.copyfile(a, b)
+    board.save(out)
+    vio2 = kicad.check(out, stem + "_drc.json", save=True)
+    s2 = drc.summary(vio2)
+    good = all(s2[k] <= s[k] for k in ("unconnected", "routing_errors", "other_errors"))
+    for a, b in zip((out, stem + "_drc.json"), old):
+        if good:
+            os.remove(b)
+        else:
+            os.replace(b, a)
+    print("    pads with too few spokes to a zone: %d, now %d" % (len(starved(vio)) // 2, len(starved(vio2 if good else vio)) // 2))
+    if not good:
+        return s
+    routed.tracks = board.tracks
+    return s2
 
 
 def cmd_route(a):
@@ -134,7 +161,10 @@ def cmd_route(a):
         os.makedirs(os.path.dirname(out), exist_ok=True)
     board.save(out)
     copy_rules(src, out)
-    s = drc.summary(kicad.check(out, stem + "_drc.json", save=True))
+    vio = kicad.check(out, stem + "_drc.json", save=True)
+    s = drc.summary(vio)
+    if starved(vio):
+        s = mend_spokes(kicad, out, cfg, vio, s, board)
     necks = sorted({t.net for t in board.tracks if t.uid in thin})
     s.update(necks=necks, tracks=count(board, False), vias=count(board, True), version=__version__, kicad=kicad.version,
              seconds=round(time.time() - t0, 1), open_before=base["unconnected"], cycles=history)
