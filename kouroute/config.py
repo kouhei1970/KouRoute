@@ -18,6 +18,7 @@ DEFAULTS = {
     "npth_clearance_mm": None,   # copper to unplated holes; None = the larger of clearance and hole clearance
     "neck_mm": 1.0,              # a pin too narrow for its track: this far from the pad, use the smallest width of the board; 0 = never
     "via_in_pad": False,         # True needs filled and capped vias at the board house
+    "pad_vias": [],              # vias inside large pads of plane nets: [{"nets": "GND", "min_size": 2.0, "pitch": 1.2}]
     "vias_through_fixed_zones": True,
     "router": {
         "iterations": 150, "time_limit_s": 1800, "patience": 60,
@@ -52,6 +53,7 @@ DEFAULTS = {
 AT_KEYS, WIDE_KEYS = {"part", "x", "y", "angle"}, {"nets", "parts", "width", "side", "clearance"}
 NEAR_KEYS, APART_KEYS, SHORT_KEYS, KEEPOUT_KEYS = {"part", "to", "mm", "nets", "weight"}, {"part", "from", "mm"}, {"nets", "weight"}, {"side", "box"}
 RULE_KEYS = {"nets", "width", "retry_width", "clearance", "via", "drill"}
+PAD_VIA_KEYS = {"nets", "min_size", "pitch", "via", "drill"}
 POUR_KEYS = {"net", "layers", "clearance", "min_width", "priority", "pads"}
 
 
@@ -80,6 +82,10 @@ def load(path=None):
         _check(r, RULE_KEYS, '"net_rules"')
         if "nets" not in r:
             raise ConfigError('every entry of "net_rules" needs "nets"')
+    for p in user.get("pad_vias", []):
+        _check(p, PAD_VIA_KEYS, '"pad_vias"')
+        if p.get("pitch", 1) <= 0:
+            raise ConfigError('"pitch" in "pad_vias" must be more than 0')
     for p in user.get("pours", []):
         _check(p, POUR_KEYS, '"pours"')
     place = user.get("place", {})

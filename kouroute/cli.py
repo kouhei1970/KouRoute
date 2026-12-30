@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from . import __version__, clean, config, drc
+from . import __version__, clean, config, drc, padvias
 from .board import Board, BoardError
 from .drc import KiCad
 from .export_grid import export, split_layers
@@ -120,6 +120,7 @@ def cmd_route(a):
     base = drc.summary(kicad.check(start, w("start_drc.json"), save=True))
     board = Board(start)                            # now with filled planes
     fixed = {t.uid for t in board.tracks}
+    padvias.add(board, cfg)
     print("  open connections %d, errors before routing %d" % (base["unconnected"], base["routing_errors"] + base["other_errors"]))
     best, radius, history, thin = None, float(cfg["ripup_mm"]), [], set()
     for c in range(1, int(cfg["cycles"]) + 1):

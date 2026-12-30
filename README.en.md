@@ -512,7 +512,7 @@ Only read about, not run:
 
 - No differential pairs and no length matching. Route fast signals such as USB or camera lines by hand and keep them with `--keep-tracks`.
 - Current is not considered. Make high-current paths first, with zones or wide tracks.
-- No vias for heat or high current are added to large pads, such as those under ICs. Even with `via_in_pad`, such a pad may get no via at all. Place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
+- Unless asked, no vias for heat or high current are added to large pads, such as those under ICs. For nets with a plane, the setting [`pad_vias`](docs/settings.md#spacing) adds them. For other nets, place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - `route` does not move parts. When open connections stop falling, moving parts in the crowded area helps more than running longer.
 - `place` does not move parts to the other side or use angles such as 45 degrees. Put connectors where you want them.
 - `place` keeps room for wide copper only on the nets listed under `wide`, on one side of the board, and does not calculate whether the width is enough. Short copper to current-sense resistors, or copper that changes sides, is up to you.

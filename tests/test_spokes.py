@@ -4,7 +4,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from kouroute import config  # noqa: E402
+from kouroute import config, padvias  # noqa: E402
 from kouroute.board import Board  # noqa: E402
 from kouroute.spokes import Spokes, starved  # noqa: E402
 
@@ -54,6 +54,17 @@ def main():
     # and a straight one is enough as it is
     n, new, gone = mended([RIGHT, via, SEG % (10, 10, 10.4, 8.6, "GND", "A")])
     assert n == 0 and not new and not gone
+
+    # a pad of 1 x 1 mm takes 2 x 2 vias of 0.4 mm; the zone on F.Cu stands in for the plane, its fill covers one pad
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "b.kicad_pcb")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(BOARD % RIGHT)
+        b, cfg = Board(path), config.load(None)
+        cfg.update(planes={"GND": "F.Cu"}, pad_vias=[{"nets": "G*", "min_size": 1.0, "pitch": 0.5, "via": 0.4, "drill": 0.2}])
+        assert padvias.add(b, cfg) == 4 and sum(t.via and abs(t.pts[0][0] - 5) < 0.31 for t in b.tracks) == 4
+        cfg["pad_vias"][0]["min_size"] = 1.1
+        assert padvias.add(Board(path), cfg) == 0, "the pads are too small"
     print("ok: ways from pads into zones")
 
 
