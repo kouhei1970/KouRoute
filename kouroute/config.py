@@ -16,11 +16,12 @@ DEFAULTS = {
     "hole_clearance_mm": None,
     "hole_to_hole_mm": None,
     "npth_clearance_mm": None,   # copper to unplated holes; None = the larger of clearance and hole clearance
+    "neck_mm": 1.0,              # a pin too narrow for its track: this far from the pad, use the smallest width of the board; 0 = never
     "via_in_pad": False,         # True needs filled and capped vias at the board house
     "vias_through_fixed_zones": True,
     "router": {
-        "iterations": 150, "time_limit_s": 600,
-        "pf_start": 0.5, "pf_mul": 1.5, "pf_max": 2000, "history": 0.3, "via_cost": 10,
+        "iterations": 150, "time_limit_s": 1800, "patience": 60,
+        "pf_start": 0.5, "pf_mul": 1.5, "pf_max": 2000, "history": 1.0, "via_cost": 10,
         "max_expand": 6000000, "greedy": False, "reroute_all": False,
     },
     "cycles": 8,                 # route -> import -> DRC -> remove violations -> route what is left

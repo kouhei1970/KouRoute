@@ -196,7 +196,7 @@ PY
 
 If connections are open, try these in order, each into a new output file:
 
-1. Give wide nets a smaller `retry_width`, if the person agrees to thinner tracks near narrow pins.
+1. Near pins that are too narrow, KouRoute already makes wide tracks thinner by itself (`neck_mm`). If that is not enough, give wide nets a smaller `retry_width`, if the person agrees to thinner tracks near narrow pins.
 2. Raise `router.iterations`, `router.time_limit_s` and `cycles`.
 3. Tell the person where it is crowded (the positions are under `unconnected_items` in the report). Moving parts there, or adding layers, helps most. That is their decision.
 
@@ -211,5 +211,6 @@ Tell the person:
 - the settings you chose, why, and what you assumed without an answer
 - if you placed everything: what 3c.8 lists
 - if you placed some parts (3b): which ones, the picture, and that noise, heat and current loops were not considered
+- the nets after "thinner than asked for a short way at narrow pins", if that line was printed: the person has to judge whether the thin piece carries the current
 - large pads for heat or ground that have no vias
 - what to check in KiCad: run the DRC again, look at the width of power and high-current tracks, at large pads and at fast signals, and look over every layer before ordering
