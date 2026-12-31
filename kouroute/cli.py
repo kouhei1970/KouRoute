@@ -7,12 +7,13 @@ import subprocess
 import sys
 import time
 
-from . import __version__, clean, config, drc
+from . import __version__, clean, config, drc, padvias
 from .board import Board, BoardError
 from .drc import KiCad
 from .export_grid import export, split_layers
 from .render import render
 from .routes import read_routes
+from .spokes import Spokes, starved
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -61,6 +62,32 @@ def add_planes(board, cfg):
                 print("    added a %s plane on %s" % (net, layer))
 
 
+def mend_spokes(kicad, out, cfg, vio, s, routed):
+    """Give the pads that lost spokes to the tracks another way into their zone; undo it if that does harm."""
+    stem = os.path.splitext(out)[0]
+    board = Board(out)                              # with the final zones
+    n = Spokes(board, cfg).mend(starved(vio))
+    if not n:
+        return s
+    old = [stem + ".kicad_pcb.bak", stem + "_drc.json.bak"]
+    for a, b in zip((out, stem + "_drc.json"), old):
+        shutil.copyfile(a, b)
+    board.save(out)
+    vio2 = kicad.check(out, stem + "_drc.json", save=True)
+    s2 = drc.summary(vio2)
+    good = all(s2[k] <= s[k] for k in ("unconnected", "routing_errors", "other_errors"))
+    for a, b in zip((out, stem + "_drc.json"), old):
+        if good:
+            os.remove(b)
+        else:
+            os.replace(b, a)
+    print("    pads with too few spokes to a zone: %d, now %d" % (len(starved(vio)) // 2, len(starved(vio2 if good else vio)) // 2))
+    if not good:
+        return s
+    routed.tracks = board.tracks
+    return s2
+
+
 def cmd_route(a):
     cfg = config.load(a.config)
     r, src, pfr, kicad = cfg["router"], os.path.abspath(a.board), binary("pfr"), KiCad()
@@ -93,6 +120,7 @@ def cmd_route(a):
     base = drc.summary(kicad.check(start, w("start_drc.json"), save=True))
     board = Board(start)                            # now with filled planes
     fixed = {t.uid for t in board.tracks}
+    padvias.add(board, cfg)
     print("  open connections %d, errors before routing %d" % (base["unconnected"], base["routing_errors"] + base["other_errors"]))
     best, radius, history, thin = None, float(cfg["ripup_mm"]), [], set()
     for c in range(1, int(cfg["cycles"]) + 1):
@@ -134,7 +162,10 @@ def cmd_route(a):
         os.makedirs(os.path.dirname(out), exist_ok=True)
     board.save(out)
     copy_rules(src, out)
-    s = drc.summary(kicad.check(out, stem + "_drc.json", save=True))
+    vio = kicad.check(out, stem + "_drc.json", save=True)
+    s = drc.summary(vio)
+    if starved(vio):
+        s = mend_spokes(kicad, out, cfg, vio, s, board)
     necks = sorted({t.net for t in board.tracks if t.uid in thin})
     s.update(necks=necks, tracks=count(board, False), vias=count(board, True), version=__version__, kicad=kicad.version,
              seconds=round(time.time() - t0, 1), open_before=base["unconnected"], cycles=history)

@@ -45,7 +45,10 @@
 | `margin_mm` | 0.02 | 格子の丸め誤差のために足す余裕 |
 | `neck_mm` | 1.0 | ピンが細くて線が出られないとき、パッドの縁からこの距離までだけ、基板の配線の中でいちばん細い幅で引く。ふつうの幅で出られるピンには使わない。使ったネットは終わりに画面へ出し、`_result.json` の `necks` にも書く。`0` なら使わない |
 | `via_in_pad` | `false` | パッドの中のビアを許す。樹脂埋め・ふためっきの製造が必要 |
+| `pad_vias` | なし | 面で受けるネットの大きなパッドの中に、面までのビアを並べる。放熱と大きな電流のため。例 `[{"nets": "GND", "min_size": 2.0, "pitch": 1.2}]` |
 | `vias_through_fixed_zones` | `true` | `fixed_zones` の銅箔をほかのネットのビアが貫くことを許す |
+
+`pad_vias` の1行に書けるもの: `nets`（書かなければ面のネット全部）、`min_size`（パッドの短い辺がこれ以上なら打つ。既定2.0mm）、`pitch`（ビアの間隔。既定1.2mm）、`via`、`drill`（書かなければそのネットの値）。ほかの層に部品のパッドや銅がある所には打ちません。ふさがない穴は、はんだを吸い込むことがあります。穴の大きさと、ふさぐかどうかは、基板と実装の業者に確かめてください。熱や電流に足りるかは計算しません。
 
 ### 探し方
 
@@ -136,7 +139,10 @@ Keys of a `net_rules` entry: `nets` (names with `*` and `?`; the part after the 
 | `margin_mm` | 0.02 | Added to every spacing to absorb grid rounding |
 | `neck_mm` | 1.0 | Where a pin is too narrow for the track of its net, use the smallest track width among the nets of the board, up to this far from the edge of the pad. Pins that the full width can leave are not affected. The nets concerned are printed at the end and listed under `necks` in `_result.json`. `0` = never |
 | `via_in_pad` | `false` | Allow vias in pads; needs filled and capped vias |
+| `pad_vias` | none | A pattern of vias inside large pads of plane nets, for heat and current, e.g. `[{"nets": "GND", "min_size": 2.0, "pitch": 1.2}]` |
 | `vias_through_fixed_zones` | `true` | Allow other nets' vias through `fixed_zones` copper |
+
+Keys of a `pad_vias` entry: `nets` (default: every plane net), `min_size` (the shorter side a pad must have, default 2.0 mm), `pitch` (default 1.2 mm), `via` and `drill` (default: the net's own). Places with a pad or other copper on another layer are left out. Open holes can draw solder away from the pad: ask the board house and the assembler about the hole size and whether to fill them. Whether the vias are enough for the heat or the current is not calculated.
 
 ### Search
 

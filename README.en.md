@@ -343,7 +343,7 @@ For routing, these three cover most boards; all keys are in [docs/settings.md](d
    `cost = distance × (layer cost + history) × (1 + congestion weight × nets using the cell)`
 
 3. **Search.** One path is an A* search over 8 directions and layer changes. A net with many pads grows as a tree towards the nearest open pad. A plane net only looks for the nearest place for a via.
-4. **Back to KiCad.** The paths become tracks and vias. KiCad's DRC decides; whatever breaks a rule is removed and routed again. From the third round, nets close to an open pad are ripped up as well.
+4. **Back to KiCad.** The paths become tracks and vias. KiCad's DRC decides; whatever breaks a rule is removed and routed again. From the third round, nets close to an open pad are ripped up as well. At the end, a pad with too few spokes to a zone gets a short track into it where there is room.
 
 The router itself, [`src/pfr.c`](src/pfr.c), is one C99 file that knows nothing about KiCad. Its input format is described in the file.
 
@@ -512,7 +512,7 @@ Only read about, not run:
 
 - No differential pairs and no length matching. Route fast signals such as USB or camera lines by hand and keep them with `--keep-tracks`.
 - Current is not considered. Make high-current paths first, with zones or wide tracks.
-- No vias for heat or high current are added to large pads, such as those under ICs. Even with `via_in_pad`, such a pad may get no via at all. Place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
+- Unless asked, no vias for heat or high current are added to large pads, such as those under ICs. For nets with a plane, the setting [`pad_vias`](docs/settings.md#spacing) adds them. For other nets, place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - `route` does not move parts. When open connections stop falling, moving parts in the crowded area helps more than running longer.
 - `place` does not move parts to the other side or use angles such as 45 degrees. Put connectors where you want them.
 - `place` keeps room for wide copper only on the nets listed under `wide`, on one side of the board, and does not calculate whether the width is enough. Short copper to current-sense resistors, or copper that changes sides, is up to you.
@@ -521,7 +521,7 @@ Only read about, not run:
 - Tracks sit on the 0.05 mm grid.
 - Custom rules (`.kicad_dru`) are not read while routing. The DRC does apply them, so tracks that break one are removed and routed again.
 - Not supported: file formats of KiCad 5 and older, scaled footprints, ellipses on copper layers.
-- Large boards take time. Up to 0.6.0, the large demo in [Compared with other placement tools](#compared-with-other-placement-tools), which has two layers for signals, did not finish with the default settings. Since then it does: its author's placement and the one by KouRoute were both routed to nothing open and no routing errors (29 December 2026, Linux with 4 cores, KiCad 10.0.9, both at the same time, 261 s and 415 s). KiCad still reports too few thermal spokes at 25 and 13 pads; before routing it was 1 and 0. Boards with many more parts have not been tried.
+- Large boards take time. Up to 0.6.0, the large demo in [Compared with other placement tools](#compared-with-other-placement-tools), which has two layers for signals, did not finish with the default settings. Since then it does: its author's placement and the one by KouRoute were both routed to nothing open and no routing errors (30 December 2026, Linux with 4 cores, KiCad 10.0.9, both at the same time, 416 s and 449 s). KiCad still reports too few thermal spokes at 9 and 4 pads; before routing it was 1 and 0. Boards with many more parts have not been tried.
 - Where a pin is too narrow for the track of its net, the track is made thinner close to the pad (up to 1 mm by default, [`neck_mm`](docs/settings.md#english)). This includes supply nets. The nets concerned are named at the end: check that the thin piece carries the current.
 
 Always check an autorouted board yourself before ordering it.

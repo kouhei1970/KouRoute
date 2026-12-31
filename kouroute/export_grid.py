@@ -9,8 +9,11 @@ import os
 import numpy as np
 
 from . import geometry as G
+from .board import POUR_GAP
 from .config import matches, rule_for
 
+THIN = 0.25                                           # narrowest strip of a zone outside the spokes, KiCad's default
+ROUND_PADS = 1.0                                      # extra cost of a track where the spokes of a pad reach into its zone
 WIDE = "wide copper"                                  # name of the zones that kouroute place draws for high currents
 
 
@@ -185,6 +188,18 @@ def export(b, out_dir, cfg, retry=False):
         if cells:
             items.setdefault(net, []).append(dict(cells=np.concatenate(cells), **kw))
 
+    # a via of a pad belongs beyond the gap that a zone keeps round the pad: only there it is a way into the zone
+    relief = {}
+    for z in b.zones:
+        if z.net and z.thermal and not z.rule and z.node is not None:
+            for x in z.layers:
+                relief[z.net, x] = max(z.relief + gr.g / 2, relief.get((z.net, x), 0))
+    spokes = dict(relief)
+    for z in cfg["pours"]:
+        if z.get("pads", "thermal") == "thermal":
+            spokes.update({(z["net"], b.layer(x)): POUR_GAP for x in z["layers"]})
+    extra = np.zeros((nl, gr.ny, gr.nx), np.float32)
+
     # pads
     for p in b.pads:
         if p.npth:
@@ -198,9 +213,13 @@ def export(b, out_dir, cfg, retry=False):
             if layer not in p.polys or p.npth:
                 continue
             cells += stamp(p.polys[layer], p.net, li, clear=0 if p.net else p.clearance) + anchor(p.x, p.y, li)     # alignment marks ask for more room
+            if (p.net, layer) in spokes:            # tracks close around the pad would leave no room for spokes
+                for poly in p.polys[layer]:
+                    j, i, m = gr.mask(poly, spokes[p.net, layer] + dc + THIN + dw / 2)
+                    extra[li, j:j + m.shape[0], i:i + m.shape[1]][m] = ROUND_PADS
             if not cfg["via_in_pad"]:
                 for poly in p.polys[layer]:
-                    j, i, m = gr.mask(poly, max_via + 0.05)
+                    j, i, m = gr.mask(poly, max(max_via + 0.05, relief.get((p.net, layer), 0)))
                     vblock[j:j + m.shape[0], i:i + m.shape[1]] |= m
         if p.net:
             add_item(p.net, cells, pad=p, plane=p.drill > 0)
@@ -288,6 +307,7 @@ def export(b, out_dir, cfg, retry=False):
     vpad.astype("<i2").tofile(os.path.join(out_dir, "vpad.bin"))
     vblock.astype(np.uint8).tofile(os.path.join(out_dir, "vblock.bin"))
     pmask.tofile(os.path.join(out_dir, "planes.bin"))
+    extra.astype("<f4").tofile(os.path.join(out_dir, "cost.bin"))
     given = {b.layer(k): v for k, v in cfg["layer_cost"].items()}
     cost = [float(given.get(x, 1.15 if x in ("F.Cu", "B.Cu") else 1.0)) for x in layers]
     with open(os.path.join(out_dir, "nets.txt"), "w") as f:

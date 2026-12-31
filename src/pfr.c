@@ -18,6 +18,7 @@
  *   vpad.bin    int16 [NL][NY][NX]  the same for a via centre
  *   vblock.bin  uint8 [NY][NX]      1 = no via centre here for any net
  *   planes.bin  uint8 [NY][NX]      bit p-1 = a via here reaches plane number p
+ *   cost.bin    float32 [NL][NY][NX]  extra cost of a step onto this cell, on top of the layer cost (this file may be missing)
  *
  * A state is layer*NN + cell, with cell = row*NX + column.
  */
@@ -376,6 +377,14 @@ static FILE *open_in(const char *dir, const char *name, const char *mode) {
 static void read_grid(const char *dir, const char *name, void *dst, size_t size, size_t count) {
   FILE *f = open_in(dir, name, "rb"); if (fread(dst, size, count, f) != count) die("grid file is too short"); fclose(f);
 }
+/* the extra cost of a cell is where its history starts */
+static void read_cost(const char *dir, size_t all) {
+  char p[4096]; snprintf(p, sizeof p, "%s/cost.bin", dir);
+  FILE *f = fopen(p, "rb"); if (!f) return;
+  if (fread(hist, sizeof *hist, all, f) != all) die("cost.bin is too short");
+  for (size_t k = 0; k < all; k++) if (!(hist[k] >= 0)) die("cost.bin: costs must not be negative");
+  fclose(f);
+}
 /* nets.txt:
  *   KOUROUTE 2
  *   NX NY NL  G MG RQT RQV VIA_SPACING  NNETS
@@ -487,6 +496,7 @@ int main(int argc, char **argv) {
   read_problem(argv[1]);
   size_t all = (size_t)L * NN, ext = (size_t)(L + 1) * NN;
   tocc = xcalloc(all, sizeof *tocc); vocc = xcalloc(all, sizeof *vocc); hist = xcalloc(all, sizeof *hist);
+  read_cost(argv[1], all);
   markT = xcalloc(all, sizeof(int)); markV = xcalloc(all, sizeof(int)); tgt = xcalloc(all, sizeof(int)); tmark = xcalloc(all, sizeof(int));
   st = xcalloc(ext, sizeof *st);
   ovmark = xcalloc((size_t)NN, sizeof(int)); ovexact = xcalloc((size_t)NN, sizeof(int)); ovdisk = mkdisk(VIA_SPACING);
