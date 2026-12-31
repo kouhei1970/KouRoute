@@ -106,10 +106,10 @@
 - `nets`: ネット。例 `"MOTOR_*"`
 - `parts`: 銅箔でつなぐ部品。例 `["Q*", "J*"]`。1つのネットにつき8個まで
 - `width`: 幅の目標（mm）
-- `side`: 面。`"F"`（表、既定値）か `"B"`（裏）
+- `side`: 面。`"F"`（表、既定値）、`"B"`（裏）、`"both"`（両面を使ってよい）。`"both"` では、面をまたぐ所で両面の銅箔を重ね、`route` が重なりに0.75mmおきのビアを打って、本数を画面に出す。部品の下の抵抗までつなぐときに使う。パッドの中のビアは `via_in_pad` が `true` のときだけ
 - `clearance`: ほかの銅箔との間隔。既定値は0.2mm
 
-`place` は、この道を空けて部品を置き、できた基板に `wide copper` という名前のゾーンとして描きます。`route` は、このゾーンを動かさない銅箔として扱い、ほかの線もビアも通しません。道がないときは狭くし、それも無理なら描かずに画面に出します。幅が電流に足りるかは計算しません。
+`place` は、この道を空けて部品を置き、できた基板に `wide copper` という名前のゾーンとして描きます。`route` は、このゾーンを動かさない銅箔として扱い、ほかの線もビアも通しません。道がないときは狭くし、それも無理なら描かずに画面に出します。基板にこのゾーンがなければ、`route` が `wide` を読んで描きます。部品を動かさない基板でも使えます。ただし `place` は、`"both"` の道のために部品を空けて置くことはしません。`near` で部品を近づけてください。幅とビアの本数が電流に足りるかは計算しません。
 
 KiCadで描いた「フットプリントを禁止」のルールエリアも守ります。
 
@@ -187,6 +187,6 @@ These go inside `"place": { ... }`. Only `kouroute place` uses them; `route` doe
 
 Keys of a `near` entry: `part` and `to` (references; `part` is kept close to a pad of `to` on the same net), `mm` (the goal, from pad centre to pad centre), `nets` to narrow it down, and `weight` (default 1) to make it stronger than others. The default covers crystal load capacitors (`C*` to `X*` and `Y*`, 3 mm), crystals (`X*` and `Y*` to `U*`, 6 mm, if they are in `large`) and resistors on nets with `FB` in their name (`R*` to `U*`, 3.5 mm).
 
-Keys of a `wide` entry: `nets`, `parts` (the parts to join, at most 8 per net, e.g. `["Q*", "J*"]`), `width` (the goal in mm), `side` (`"F"`, the default, or `"B"`) and `clearance` (default 0.2). `place` keeps the way free and draws it as a zone called `wide copper`. `route` treats that zone as fixed copper and takes neither tracks nor vias of other nets through it. Where there is not enough room the copper gets narrower; where there is none, it is left out and you are told. Whether the width is enough for the current is not calculated.
+Keys of a `wide` entry: `nets`, `parts` (the parts to join, at most 8 per net, e.g. `["Q*", "J*"]`), `width` (the goal in mm), `side` (`"F"`, the default, `"B"`, or `"both"`) and `clearance` (default 0.2). `place` keeps the way free and draws it as a zone called `wide copper`. `route` treats that zone as fixed copper and takes neither tracks nor vias of other nets through it. Where there is not enough room the copper gets narrower; where there is none, it is left out and you are told. If the board has no such zone, `route` draws them itself from `wide`, so this also works on a board whose parts stay where they are. With `"both"` the copper may change sides, for example to reach a resistor under a FET: both sides overlap there, and `route` puts vias every 0.75 mm into the overlap and prints how many. They go into pads only with `via_in_pad`. `place` does not keep room for `"both"`; use `near` to bring the parts together. Whether the width and the number of vias are enough for the current is not calculated.
 
 Rule areas drawn in KiCad that forbid footprints are respected as well.

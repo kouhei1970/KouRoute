@@ -31,7 +31,7 @@ This routes one demo board. You need two things: KiCad (7 or later) and [uv](htt
 2. **Route the demo board.**
 
    ```
-   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip kouroute demo
+   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.7.0.zip kouroute demo
    ```
 
 3. **Look at it in KiCad.** When the last lines start with `OK`, open `demo_4layer_routed.kicad_pcb` in the new folder `kouroute-demo`. The board before routing, `demo_4layer.kicad_pcb`, is in the same folder.
@@ -133,7 +133,7 @@ From here on, this is about typing the commands yourself.
 With KiCad and [uv](https://docs.astral.sh/uv/getting-started/installation/), one line installs it:
 
 ```
-uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip
+uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.7.0.zip
 ```
 
 `kouroute` then works in every folder. Where the examples below say `python3 kouroute`, type `kouroute`.
@@ -515,13 +515,13 @@ Only read about, not run:
 - Unless asked, no vias for heat or high current are added to large pads, such as those under ICs. For nets with a plane, the setting [`pad_vias`](docs/settings.md#spacing) adds them. For other nets, place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - `route` does not move parts. When open connections stop falling, moving parts in the crowded area helps more than running longer.
 - `place` does not move parts to the other side or use angles such as 45 degrees. Put connectors where you want them.
-- `place` keeps room for wide copper only on the nets listed under `wide`, on one side of the board, and does not calculate whether the width is enough. Short copper to current-sense resistors, or copper that changes sides, is up to you.
+- `place` keeps room for wide copper only on the nets listed under `wide`, and does not calculate whether the width is enough. Copper that changes sides ([`"side": "both"`](docs/settings.md)) is drawn, but no room is kept for it.
 - With large parts, the result depends a lot on the random numbers. Raise `--seeds`, look at the pictures and choose.
 - Through vias only.
 - Tracks sit on the 0.05 mm grid.
 - Custom rules (`.kicad_dru`) are not read while routing. The DRC does apply them, so tracks that break one are removed and routed again.
 - Not supported: file formats of KiCad 5 and older, scaled footprints, ellipses on copper layers.
-- Large boards take time. Up to 0.6.0, the large demo in [Compared with other placement tools](#compared-with-other-placement-tools), which has two layers for signals, did not finish with the default settings. Since then it does: its author's placement and the one by KouRoute were both routed to nothing open and no routing errors (30 December 2026, Linux with 4 cores, KiCad 10.0.9, both at the same time, 416 s and 449 s). KiCad still reports too few thermal spokes at 9 and 4 pads; before routing it was 1 and 0. Boards with many more parts have not been tried.
+- Large boards take time. Up to 0.6.0, the large demo in [Compared with other placement tools](#compared-with-other-placement-tools) (77×72 mm, 340 connections, two of its four layers for signals) did not finish with the default settings. Since then it does: its author's placement and the one by KouRoute were both routed to nothing open and no routing errors (31 December 2026, Linux with 4 cores, KiCad 10.0.9, both at the same time, about 15 and 9 minutes). Pads with too few thermal spokes are down to none as well, because the tracks in their way are routed again. Boards with many more parts have not been tried.
 - Where a pin is too narrow for the track of its net, the track is made thinner close to the pad (up to 1 mm by default, [`neck_mm`](docs/settings.md#english)). This includes supply nets. The nets concerned are named at the end: check that the thin piece carries the current.
 
 Always check an autorouted board yourself before ordering it.

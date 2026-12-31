@@ -5,8 +5,10 @@ from . import geometry as G
 from .board import Track
 from .clean import box
 from .config import matches
-from .export_grid import split_layers
+from .export_grid import WIDE, split_layers
 from .spokes import Spokes, gap, meets
+
+STITCH = 0.75                                       # mm between the vias that join two sides of wide copper
 
 
 def add(board, cfg):
@@ -46,15 +48,62 @@ def pattern(board, room, p, layer, polys, want, planes):
     return n
 
 
+def stitch(board, cfg):
+    """Join the wide copper of a net on both sides with vias wherever it overlaps.  -> {net: number of vias}"""
+    wide = [z for z in board.zones if z.name == WIDE]
+    if len({x for z in wide for x in z.layers}) < 2:
+        return {}
+    room, out = Spokes(board, cfg), {}
+    for net in sorted({z.net for z in wide}):
+        r, both = room.rules(net), [[q for z in wide if z.net == net for q in z.fills.get(x, [])] for x in ("F.Cu", "B.Cu")]
+        size, drill, copper = r["via"], r["drill"], Copper(net, r["c"])
+        for a in both[0]:
+            for c in both[1]:
+                if not meets(box(a), box(c)):
+                    continue
+                x1, y1, x2, y2 = (f(u, v) for f, u, v in zip((max, max, min, min), box(a), box(c)))
+                best = []                           # the pattern depends on where it starts: keep the one with the most vias
+                for t in range(9):
+                    old, found = board.tracks, []
+                    board.tracks = list(old)
+                    y = y1 + size / 2 + (t // 3) * STITCH / 3
+                    while y <= y2 - size / 2:
+                        x = x1 + size / 2 + (t % 3) * STITCH / 3
+                        while x <= x2 - size / 2:
+                            q = round(x, 6), round(y, 6)
+                            if (all(G.inside(*v, a) and G.inside(*v, c) for v in G.circle(*q, size / 2, 8)) and
+                                    (cfg["via_in_pad"] or not any(meets(bb, (*q, *q), size) and gap(q, q, s) < size / 2 + 0.05 for _, _, s, bb in room.pads))
+                                    and fits(board, room, copper, q, size, drill, None, None)):
+                                found.append(Track(net, [q], size, None, drill))
+                                board.tracks.append(found[-1])
+                            x += STITCH
+                        y += STITCH
+                    board.tracks = old
+                    best = max(best, found, key=len)
+                board.tracks = board.tracks + best
+                if best:
+                    out[net] = out.get(net, 0) + len(best)
+    if out:
+        print("    vias between the sides of wide copper: " + ", ".join("%s %d" % v for v in out.items()))
+    return out
+
+
+class Copper:
+    """What room.free() asks of a pad"""
+
+    def __init__(self, net, clearance):
+        self.net, self.clearance = net, clearance
+
+
 def fits(board, room, p, q, size, drill, layer, planes):
-    """Is there room for a via on every layer, and does it reach the plane?"""
+    """Is there room for a via on every layer, and does it reach the plane?  planes None: it need not, and pads of its net may be there"""
     r, win = room.rules, (q[0] - size, q[1] - size, q[0] + size, q[1] + size)
-    if not any(f[0].net == p.net and f[1] in planes and G.inside(*q, f[2]) for f in room.fills):
+    if planes and not any(f[0].net == p.net and f[1] in planes and G.inside(*q, f[2]) for f in room.fills):
         return False
     for o in board.pads:                            # holes, and solder on the other side
         if o.drill and math.dist(q, (o.x, o.y)) < (o.drill + drill) / 2 + r.h2h:
             return False
-    if any(x != layer and meets(bb, win) and gap(q, q, s) < size / 2 for _, x, s, bb in room.pads):
+    if planes and any(x != layer and meets(bb, win) and gap(q, q, s) < size / 2 for _, x, s, bb in room.pads):
         return False
     if any(t.via and math.dist(q, t.pts[0]) < (t.drill + drill) / 2 + r.h2h for t in board.tracks):
         return False

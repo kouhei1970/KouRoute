@@ -51,6 +51,7 @@ class Zone:
         self.keep_tracks, self.keep_vias, self.rule, self.name, self.node = keep_tracks, keep_vias, rule, name, node
         fill, how = (node.get("fill"), node.get("connect_pads")) if node is not None else (None, None)
         self.relief, self.bridge = (float(fill.val(k, v)) if fill is not None else v for k, v in (("thermal_gap", 0.5), ("thermal_bridge_width", 0.5)))
+        self.clearance = float(how.val("clearance", 0.5)) if how is not None else 0.5
         self.thermal = how is None or not any(isinstance(v, str) for v in how[1:])      # every pad is joined by spokes
 
 

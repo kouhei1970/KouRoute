@@ -34,7 +34,7 @@ body:
     attributes:
       label: KouRouteとKiCadの版 / Versions of KouRoute and KiCad
       description: "`kouroute --version` と、KiCadの「KiCadについて」 / `kouroute --version`, and About KiCad"
-      placeholder: KouRoute 0.6.0, KiCad 10.0.9
+      placeholder: KouRoute 0.7.0, KiCad 10.0.9
     validations:
       required: true
   - type: input

@@ -34,6 +34,14 @@ def meets(b, w, frame=0.0):
     return b[0] - frame <= w[2] and b[2] + frame >= w[0] and b[1] - frame <= w[3] and b[3] + frame >= w[1]
 
 
+class See:
+    """What look() finds: ways into the zone (points where they cross the middle of the gap round the pad), idle: is there a
+    piece of zone that only touches this pad, and the measures of the zone and helpers for the pad"""
+
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
 class Spokes:
     def __init__(self, board, cfg):
         self.b, self.rules = board, Rules(board, cfg)
@@ -51,13 +59,14 @@ class Spokes:
                 n += any([self.pad(p, layer) for layer in p.polys])
         return n
 
-    def pad(self, p, layer):
+    def look(self, p, layer):
+        """Which ways into the zone does the pad have?  -> None if there is no zone, else a See"""
         c, own = (p.x, p.y), [q for q in p.polys[layer]]
         bb = box([v for q in own for v in q])
         win = (bb[0] - REACH, bb[1] - REACH, bb[2] + REACH, bb[3] + REACH)
         fills = [f for f in self.fills if f[0].net == p.net and f[1] == layer and meets(f[3], win)]
         if len(own) != 1 or not fills:
-            return False
+            return None
         relief, bridge = fills[0][0].relief, fills[0][0].bridge
         gr = Grid(*win, CELL)
         copper, loose = [], []                      # pieces of the zone that lead somewhere; pieces that only touch this pad
@@ -104,12 +113,16 @@ class Spokes:
             for a, b in ((t.pts[0], t.pts[-1]), (t.pts[-1], t.pts[0])):
                 if len(t.pts) == 2 and out(a) == 0 and out(b) > relief / 2 and filled(*b, 0):
                     ways.append([ring(b)])
-        done = False
-        while (ways or idle) and len(ways) < self.b.rules.spokes:
-            new = self.straight(p, layer, tracks, win, filled, out, relief) or self.stub(p, layer, bridge, win, filled, out, relief, ring, ways)
+        return See(ways=ways, idle=idle, tracks=tracks, win=win, relief=relief, bridge=bridge, clearance=fills[0][0].clearance, filled=filled, out=out, ring=ring)
+
+    def pad(self, p, layer):
+        see, done = self.look(p, layer), False
+        while see and (see.ways or see.idle) and len(see.ways) < self.b.rules.spokes:
+            new = (self.straight(p, layer, see.tracks, see.win, see.filled, see.out, see.relief)
+                   or self.stub(p, layer, see.bridge, see.win, see.filled, see.out, see.relief, see.ring, see.ways))
             if not new:
                 break
-            ways.append([ring(new.pts[1])])
+            see.ways.append([see.ring(new.pts[1])])
             self.b.tracks.append(new)
             done = True
         return done

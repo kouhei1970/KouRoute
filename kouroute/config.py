@@ -105,8 +105,8 @@ def load(path=None):
                 raise ConfigError('every entry of "%s" needs %s' % (name, ", ".join('"%s"' % k for k in sorted(keys))))
     for n in place.get("wide", []):
         _check(n, WIDE_KEYS, '"wide"')
-        if not {"nets", "parts", "width"} <= set(n) or n.get("side", "F") not in ("F", "B"):
-            raise ConfigError('every entry of "wide" needs "nets", "parts" and "width"; "side" is "F" or "B"')
+        if not {"nets", "parts", "width"} <= set(n) or n.get("side", "F") not in ("F", "B", "both"):
+            raise ConfigError('every entry of "wide" needs "nets", "parts" and "width"; "side" is "F", "B" or "both"')
     for k in place.get("keepouts", []):
         _check(k, KEEPOUT_KEYS, '"keepouts"')
         if k.get("side") not in ("F", "B") or len(k.get("box", [])) != 4:

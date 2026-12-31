@@ -4,7 +4,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from kouroute import config, padvias  # noqa: E402
+from kouroute import config, padvias, respoke  # noqa: E402
 from kouroute.board import Board  # noqa: E402
 from kouroute.spokes import Spokes, starved  # noqa: E402
 
@@ -54,6 +54,17 @@ def main():
     # and a straight one is enough as it is
     n, new, gone = mended([RIGHT, via, SEG % (10, 10, 10.4, 8.6, "GND", "A")])
     assert n == 0 and not new and not gone
+
+    # closed in by movable tracks: plan a way out, and name the nets that have to give way
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "b.kicad_pcb")
+        shut = [RIGHT] + [SEG % (*v, n, n) for v, n in (((2, 9.1, 11.2, 9.1), "U"), ((2, 10.9, 11.2, 10.9), "D"))]
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(BOARD % "\n  ".join(shut))
+        b = Board(path)
+        (p,) = respoke.plans(b, config.load(None), [(10, 10)], set(), [])
+        assert len(p.nets) == 1 and p.nets <= {"SIG", "U", "D"} and [t.via for t in p.new] == [False, True], (p.nets, p.new)
+        assert respoke.plans(Board(path), config.load(None), [(10, 10)], {"R", "U", "D"}, []) == [], "tracks that must stay"
 
     # a pad of 1 x 1 mm takes 2 x 2 vias of 0.4 mm; the zone on F.Cu stands in for the plane, its fill covers one pad
     with tempfile.TemporaryDirectory() as d:
