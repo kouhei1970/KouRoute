@@ -10,7 +10,7 @@ import time
 from . import __version__, clean, config, drc, padvias
 from .board import Board, BoardError
 from .drc import KiCad
-from .export_grid import export, split_layers
+from .export_grid import WIDE, export, split_layers
 from .render import render
 from .routes import read_routes
 from .spokes import Spokes, starved
@@ -60,6 +60,19 @@ def add_planes(board, cfg):
             if not any(z.net == net and layer in z.layers and not z.rule for z in board.zones):
                 board.add_zone(net, layer)
                 print("    added a %s plane on %s" % (net, layer))
+
+
+def add_wide(board, cfg):
+    """Draw the wide copper that the settings ask for, unless kouroute place has done so"""
+    if not cfg["place"]["wide"] or any(z.name == WIDE for z in board.zones):
+        return
+    from . import wide
+    from .place import parts
+    found = wide.strips(board, parts(board), cfg)
+    wide.draw(board, found)
+    print("    wide copper: %d strips, %d as wide as asked" % (len(found), wide.count(found)[0]))
+    for line in wide.lacking(found):
+        print("    " + line)
 
 
 def mend_spokes(kicad, out, cfg, vio, s, routed):
@@ -114,12 +127,14 @@ def cmd_route(a):
     if not a.keep_tracks:
         board.tracks = []
     add_planes(board, cfg)
+    add_wide(board, cfg)
     start = w("start.kicad_pcb")
     board.save(start)
     copy_rules(src, start)
     base = drc.summary(kicad.check(start, w("start_drc.json"), save=True))
     board = Board(start)                            # now with filled planes
     fixed = {t.uid for t in board.tracks}
+    padvias.stitch(board, cfg)
     padvias.add(board, cfg)
     print("  open connections %d, errors before routing %d" % (base["unconnected"], base["routing_errors"] + base["other_errors"]))
     best, radius, history, thin = None, float(cfg["ripup_mm"]), [], set()

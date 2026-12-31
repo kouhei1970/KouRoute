@@ -79,7 +79,7 @@ Ask only what the person has not told you and the board does not show:
 - Which parts may move (`parts`), and which must stay (`stay`, or locked in KiCad)?
 - Which small parts belong next to another part (`near`)? Look at the schematic or the net names for gate resistors, bootstrap capacitors, feedback dividers, crystal load capacitors, sense resistors and terminations, propose a list, and let the person confirm it. KouRoute cannot tell what a part is for.
 - If large parts may move: which circuits belong together, where does the high current flow, what has to stay apart? Write that as `near`, `short` and `apart`, show the list to the person and let them confirm it. `examples/kouesc_hard/kouesc_hard_all.json` is an example.
-- Which nets need wide copper (`wide`), from which parts to which, and how wide? KouRoute does not calculate the width: it has to come from the person. `place` prints how wide each strip became. Report every strip that is narrower than asked.
+- Which nets need wide copper (`wide`), from which parts to which, and how wide? KouRoute does not calculate the width: it has to come from the person. `place` prints how wide each strip became. Report every strip that is narrower than asked. If the parts to join are on different sides, such as a current-sense resistor under a FET, use `"side": "both"` and report the number of vias that `route` prints.
 - Is the board symmetric on purpose (`mirror`)?
 - If tracks are already drawn: may they be dropped (`--drop-tracks`)? They do not fit any more once parts move.
 

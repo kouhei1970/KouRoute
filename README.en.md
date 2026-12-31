@@ -515,7 +515,7 @@ Only read about, not run:
 - Unless asked, no vias for heat or high current are added to large pads, such as those under ICs. For nets with a plane, the setting [`pad_vias`](docs/settings.md#spacing) adds them. For other nets, place them in KiCad first and keep them with `--keep-tracks`, or add them afterwards.
 - `route` does not move parts. When open connections stop falling, moving parts in the crowded area helps more than running longer.
 - `place` does not move parts to the other side or use angles such as 45 degrees. Put connectors where you want them.
-- `place` keeps room for wide copper only on the nets listed under `wide`, on one side of the board, and does not calculate whether the width is enough. Short copper to current-sense resistors, or copper that changes sides, is up to you.
+- `place` keeps room for wide copper only on the nets listed under `wide`, and does not calculate whether the width is enough. Copper that changes sides ([`"side": "both"`](docs/settings.md)) is drawn, but no room is kept for it.
 - With large parts, the result depends a lot on the random numbers. Raise `--seeds`, look at the pictures and choose.
 - Through vias only.
 - Tracks sit on the 0.05 mm grid.

@@ -22,7 +22,7 @@ import numpy as np
 
 from . import __version__
 from . import geometry as G
-from . import wide
+from . import padvias, wide
 from .board import Board
 from .config import matches
 from .export_grid import WIDE, Grid, export, split_layers
@@ -308,7 +308,7 @@ def problem(b, cfg, work):
         strips, boxes = [], []
         for r in o["wide"]:
             for n, members in wide.nodes(everything, r, set(joined) | set(nets)).items():
-                if len(members) <= 8:
+                if len(members) <= 8 and r.get("side") != "both":       # kpl knows strips on one side only
                     strips.append("%g %d %d %s" % (r["width"], r.get("side", "F") == "B", len(members), " ".join(str(index[id(middle(ps))]) for _, ps in members)))
         for p in everything if strips else []:
             for q in p.pads if id(p) not in order else []:
@@ -587,7 +587,7 @@ def add_wide(path, cfg):
     found = wide.strips(b, parts(b), cfg)
     wide.draw(b, found)
     b.save(path)
-    return [{k: v for k, v in s.items() if k != "outline"} for s in found]
+    return [{k: v for k, v in s.items() if k != "shapes"} for s in found]
 
 
 def trial(pfr, path, cfg, work):
@@ -599,6 +599,7 @@ def trial(pfr, path, cfg, work):
         for z in b.zones:                           # the planes are not filled yet; the outline is close enough here
             if not z.rule:
                 z.fills = {lay: list(z.outline if z.name == WIDE else b.outlines) for lay in z.layers}
+        padvias.stitch(b, cfg)
         if not export(b, work, cfg)["nets"]:
             return dict(contested=0, blocked=0)
     p = subprocess.run([str(v) for v in (pfr, work, os.path.join(work, "routes.txt"), "--iters", ROUNDS, "--time", 90, "--pf", r["pf_start"],
@@ -715,11 +716,8 @@ def cmd_place(a, cfg):
         print("  %s is %.1f mm from %s on %s; the goal was %g mm" % (ref, d, other, net, goal))
     if len(far) > 8:
         print("  and %d more parts are too far from their partner" % (len(far) - 8))
-    for s in test["strips"]:
-        if not s["joined"]:
-            print("  no room for wide copper on %s; it is left to the router" % s["net"])
-        elif s["width"] < s["asked"] - 0.05:
-            print("  the wide copper on %s narrows to %.1f mm; the goal was %g mm" % (s["net"], s["width"], s["asked"]))
+    for line in wide.lacking(test["strips"]):
+        print("  " + line)
     if tests[0] and (test["blocked"], test["contested"]) > (tests[0]["blocked"], tests[0]["contested"]):
         print("  note: the placement you had looks easier to route than this one")
     if overlaps:

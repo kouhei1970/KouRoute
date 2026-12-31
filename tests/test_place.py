@@ -14,7 +14,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from kouroute import cli, config, place, wide  # noqa: E402
+from kouroute import cli, config, padvias, place, wide  # noqa: E402
 from kouroute.board import Board  # noqa: E402
 from kouroute.export_grid import WIDE, export  # noqa: E402
 from kouroute.geometry import distance as to_line, inside  # noqa: E402
@@ -120,7 +120,7 @@ def test_wide(d):
     found = wide.strips(b, everything, cfg)
     assert len(found) == 4 and all(s["joined"] and 1 < s["width"] <= 2 for s in found), found
     for s in found:
-        ring = s["outline"]
+        (_, ring), = s["shapes"]
         for p in everything:
             for q in p.pads:
                 if q.net == s["net"] and p.ref[0] == "Q":
@@ -135,6 +135,28 @@ def test_wide(d):
     place.write(c, mov, [(*p.mid, p.rot) for p in mov], os.path.join(d, "again.kicad_pcb"))
     with open(os.path.join(d, "again.kicad_pcb"), encoding="utf-8") as f:
         assert f.read().split() == b.text.split(), "strips of an earlier placement have to go"
+
+
+def test_both_sides(d):
+    """Copper from the FETs to the current-sense resistors under them, on the other side, with vias between"""
+    cfg, b, out = config.load(HARD + ".json"), Board(HARD + ".kicad_pcb"), os.path.join(d, "both.kicad_pcb")
+    cfg["place"]["wide"] = [{"nets": "PH_U", "parts": ["Q*", "TP?0[1-3]"], "width": 2.0},
+                            {"nets": "SH_U", "parts": ["Q*", "R?05"], "width": 2.0, "side": "both"}]
+    found = [s for s in wide.strips(b, place.parts(b), cfg)]
+    assert len(found) == 8 and all(s["joined"] for s in found), found
+    assert all([x for x, _ in s["shapes"]] == ["F.Cu", "B.Cu"] for s in found if "SH" in s["net"]), found
+    wide.draw(b, found)
+    b.save(out)
+    c = Board(out)
+    c.tracks = []
+    for z in c.zones:                               # KiCad has not filled them yet
+        z.fills = {x: z.outline for x in z.layers} if z.name == WIDE else {}
+    n = padvias.stitch(c, cfg)
+    assert sorted(n) == ["/Cell_M%d/SH_U" % k for k in (1, 2, 3, 4)] and min(n.values()) >= 3, n
+    cfg["via_in_pad"] = False
+    c.tracks = []
+    padvias.stitch(c, cfg)
+    assert not any(inside(*t.pts[0], q) for t in c.tracks for p in c.pads for v in p.polys.values() for q in v), "no vias in pads"
 
 
 def test_joined(d):
@@ -308,7 +330,7 @@ def test_loose(d):
 
 
 if __name__ == "__main__":
-    for test in (test_heap, test_marks, test_loose, test_demo, test_mirror, test_large, test_wide, test_joined, test_partners, test_formats, test_tracks):
+    for test in (test_heap, test_marks, test_loose, test_demo, test_mirror, test_large, test_wide, test_both_sides, test_joined, test_partners, test_formats, test_tracks):
         with tempfile.TemporaryDirectory() as tmp:
             test(tmp)
     print("ok: placement, large parts, mirrored parts, formats of KiCad 10 and 11")
