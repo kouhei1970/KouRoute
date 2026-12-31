@@ -31,7 +31,7 @@ This routes one demo board. You need two things: KiCad (7 or later) and [uv](htt
 2. **Route the demo board.**
 
    ```
-   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip kouroute demo
+   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.7.0.zip kouroute demo
    ```
 
 3. **Look at it in KiCad.** When the last lines start with `OK`, open `demo_4layer_routed.kicad_pcb` in the new folder `kouroute-demo`. The board before routing, `demo_4layer.kicad_pcb`, is in the same folder.
@@ -133,7 +133,7 @@ From here on, this is about typing the commands yourself.
 With KiCad and [uv](https://docs.astral.sh/uv/getting-started/installation/), one line installs it:
 
 ```
-uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip
+uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.7.0.zip
 ```
 
 `kouroute` then works in every folder. Where the examples below say `python3 kouroute`, type `kouroute`.

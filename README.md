@@ -31,7 +31,7 @@ KiCadでの基板づくりは、「回路図を描く」「基板の上に部品
 2. **見本を配線する**。
 
    ```
-   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip kouroute demo
+   uvx --from https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.7.0.zip kouroute demo
    ```
 
 3. **KiCadで見る**。最後に `OK` と出たら、新しくできたフォルダ `kouroute-demo` の `demo_4layer_routed.kicad_pcb` をKiCadで開きます。配線する前の `demo_4layer.kicad_pcb` も、同じフォルダにあります。
@@ -133,7 +133,7 @@ AI向けの手順書は [AGENTS.md](AGENTS.md) です。「配線だけ」の流
 KiCadと [uv](https://docs.astral.sh/uv/getting-started/installation/) があれば、1行で入ります。
 
 ```
-uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.6.0.zip
+uv tool install https://github.com/kouhei1970/KouRoute/archive/refs/tags/v0.7.0.zip
 ```
 
 どのフォルダでも `kouroute` で動きます。以下の例の `python3 kouroute` は、`kouroute` に読み替えてください。
