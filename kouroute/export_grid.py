@@ -123,8 +123,8 @@ def split_layers(board, cfg):
     return layers, planes
 
 
-def export(b, out_dir, cfg, retry=False):
-    """-> what import_routes needs: grid origin, layers, nets"""
+def export(b, out_dir, cfg, retry=False, reserved=()):
+    """-> what import_routes needs: grid origin, layers, nets.  reserved: [(net, layer, point, radius)], round places for one net only"""
     rules = Rules(b, cfg, retry)
     layers, planes = split_layers(b, cfg)
     nl, margin = len(layers), float(cfg["margin_mm"])
@@ -223,6 +223,11 @@ def export(b, out_dir, cfg, retry=False):
                     vblock[j:j + m.shape[0], i:i + m.shape[1]] |= m
         if p.net:
             add_item(p.net, cells, pad=p, plane=p.drill > 0)
+
+    for net, layer, spot, radius in reserved:
+        if layer in layers:
+            put(padnet[layers.index(layer)], *gr.mask([spot], radius + dw / 2 + margin), nid(net))
+            put(vpad[layers.index(layer)], *gr.mask([spot], radius + dv + margin), nid(net))
 
     # tracks and vias that are already there
     for t in b.tracks:
