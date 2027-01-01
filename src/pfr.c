@@ -50,7 +50,7 @@ static double NECK = 0;             /* how far from a pad a track may be a neck 
 static int greedy = 0;
 static long long expanded = 0;
 
-typedef struct { int n, necked, dead; int *c; } Term;   /* a terminal: cells of copper that are already joined */
+typedef struct { int n, necked, dead, lost; int *c; } Term;   /* a terminal: cells of copper that are already joined */
 typedef struct Pair Pair;
 typedef struct {
   int id, plane, nt, conflict, failed;
@@ -296,7 +296,7 @@ static int route_plane_net(Net *n) {                /* every terminal gets its o
   bj1 = 0; bj2 = NY - 1; bi1 = 0; bi2 = NX - 1;
   for (int t = 0; t < n->nt; t++) {
     int found; tokTg++;
-    if (!search(n, n->t[t].c, n->t[t].n, &n->t[t], &found)) { n->failed++; continue; }
+    if (!search(n, n->t[t].c, n->t[t].n, &n->t[t], &found)) { n->failed++; n->t[t].lost = 1; continue; }
     push(&n->vias, &n->nv, &n->vcap, found - L * NN); ov_add(found - L * NN);
     for (int s = st[found].par; s != -1; s = st[s].par) { push(&n->path, &n->np, &n->pcap, s); push(&n->seg, &n->ns, &n->scap, s); }
     push(&n->seg, &n->ns, &n->scap, -1);
@@ -307,6 +307,7 @@ static int route_pair(Net *n);
 static int route_net(Net *n) {                      /* grow a tree: join the nearest open terminal each time */
   n->np = n->nv = n->ns = n->failed = 0; tokTree++; ntree = 0; tokOV++;
   if (n->pair) return route_pair(n);
+  for (int t = 0; t < n->nt; t++) n->t[t].lost = 0;
   if (n->plane) return route_plane_net(n);
   char *done = xcalloc((size_t)n->nt, 1);
   for (int k = 0; k < n->t[0].n; k++) tree_add(n->t[0].c[k]);
@@ -330,7 +331,7 @@ static int route_net(Net *n) {                      /* grow a tree: join the nea
       if (i < bi1) bi1 = i;
       if (i > bi2) bi2 = i;
     }
-    if (!search(n, tree, ntree, T, &found)) n->failed++;
+    if (!search(n, tree, ntree, T, &found)) { n->failed++; T->lost = n->t[0].lost = 1; }
     else {
       int prev = -1;
       for (int s = found; s != -1; prev = s, s = st[s].par) {
@@ -753,12 +754,14 @@ static void read_problem(const char *dir) {
   read_grid(dir, "vblock.bin", vblock, 1, (size_t)NN);
   read_grid(dir, "planes.bin", planes, 1, (size_t)NN);
 }
-/* routes: "NET id conflicts failed", then "V row col" (vias of plane nets), "P layer row col ..." (polylines) and "N ..." (necks) */
+/* routes: "NET id conflicts failed", then "V row col" (vias of plane nets), "P layer row col ..." (polylines) and "N ..." (necks);
+ * "F layer row col" is a cell of a terminal that was not reached, or of the one that the search began from */
 static void write_routes(const char *path) {
   FILE *o = fopen(path, "w"); if (!o) die("cannot write the routes file");
   for (int k = 0; k < NNETS; k++) {
     Net *n = &nets[k]; int start = 1, kind = 0; if (n->pair) { write_pair(o, n); continue; }
     fprintf(o, "NET %d %d %d\n", n->id, n->conflict, n->failed);
+    for (int t = 0; t < n->nt; t++) if (n->t[t].lost) fprintf(o, "F %d %d %d\n", n->t[t].c[0] / NN, n->t[t].c[0] % NN / NX, n->t[t].c[0] % NN % NX);
     if (n->plane) for (int q = 0; q < n->nv; q++) fprintf(o, "V %d %d\n", n->vias[q] / NX, n->vias[q] % NX);
     for (int q = 0; q < n->ns; q++) {
       int s = n->seg[q]; if (s == -1) { fprintf(o, "\n"); start = 1; continue; }

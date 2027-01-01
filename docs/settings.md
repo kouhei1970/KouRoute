@@ -73,6 +73,7 @@
 - 特性インピーダンスは計算しません。幅と間隔は、基板メーカーの層の構成から計算した値を使ってください。
 - 長さは、パッドの中心からパッドの中心まで、ビアの深さも入れて測ります。層による信号の速さの違いは考えません。
 - ピンの並びが片方の端で逆になっているペアは、その端だけ2本を別々に引き、どちらかがビアで反対側をくぐります。画面と `_result.json` の `equal` に、長さ、差、並んで走る割合、ビアの数を書きます。**目標に届かなかったペアもここでわかります。** `route` の終わり方（終了コード）は変わりません。
+- 先に引いた線は動かさないので、込み合った基板ほど、ほかの線が通りにくくなります。未接続が残るときは、ペアや長さをそろえるネットを減らすか、部品の間を広げてください。
 - すでに線が引いてあるペア（`--keep-tracks`）には手を付けません。
 
 ### 探し方
@@ -192,6 +193,7 @@ Keys of a `match` entry: `nets` (pairs and single nets), `within` (largest diffe
 - Impedance is not calculated. Use a width and gap worked out for the layer stack of your board house.
 - Lengths run from the middle of one pad to the middle of the other and include the depth of vias. The speed of the signal on different layers is not considered.
 - If the pins of a pair are in reverse order at one end, the two tracks are routed one by one there, and one dives under the other. Lengths, difference, how much of the way the tracks run side by side and the number of vias are printed and listed under `equal` in `_result.json`. **This is also where you see pairs that missed the goal**; the exit code does not tell.
+- These tracks stay where they are, so on a crowded board the other nets find less room. If connections stay open, name fewer pairs and matched nets, or leave more room between the parts.
 - A pair that has tracks already (`--keep-tracks`) is left alone.
 
 ### Search

@@ -1,12 +1,14 @@
 """Command line."""
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
 import sys
 import time
 
+from . import geometry as G
 from . import __version__, clean, config, drc, padvias, pairs, respoke
 from .board import Board, BoardError
 from .drc import KiCad
@@ -141,30 +143,47 @@ def cmd_route(a):
     print("  open connections %d, errors before routing %d" % (base["unconnected"], base["routing_errors"] + base["other_errors"]))
     best, radius, history, thin = None, float(cfg["ripup_mm"]), [], set()
 
-    def negotiate(name, limit, via_cost=r["via_cost"]):
-        args = [pfr, w(name + "_grid"), w(name + "_routes.txt"), "--iters", r["iterations"], "--time", limit[0], "--patience", limit[1], "--pf", r["pf_start"],
+    def negotiate(name, limit, via_cost=r["via_cost"], iterations=r["iterations"]):
+        args = [pfr, w(name + "_grid"), w(name + "_routes.txt"), "--iters", iterations, "--time", limit[0], "--patience", limit[1], "--pf", r["pf_start"],
                 "--pf-mul", r["pf_mul"], "--pf-max", r["pf_max"], "--history", r["history"], "--via-cost", via_cost,
                 "--max-expand", r["max_expand"], "--neck", cfg["neck_mm"], "--conflicts", w(name + "_conflicts.txt")]
         run_pfr(args + ["--greedy"] * bool(r["greedy"]) + ["--reroute-all"] * bool(r["reroute_all"]), w(name + "_pfr.log"), a.verbose)
 
-    def side_by_side(board, todo, rules, turn):
+    def side_by_side(board, todo, rules, turn, guard):
         """Route differential pairs.  -> those that found no way"""
         name = "pairs%d" % turn
-        info = export(board, w(name + "_grid"), cfg, pairs=todo)
+        info = export(board, w(name + "_grid"), cfg, only=set(), pairs=todo, guard=guard)
         negotiate(name, (r["time_limit_s"], 25))
         return pairs.read(w(name + "_routes.txt"), info, todo, rules)
 
-    def one_by_one(board, only, keep):
+    def one_by_one(board, only, keep, guard):
         """Route what is open of these nets"""
         for k in range(2):
-            attempt(board, "first%d" % k, k > 0, keep, only=only, limit=(r["time_limit_s"], 25))
+            attempt(board, "first%d" % k, k > 0, keep, only=only, limit=(r["time_limit_s"], 25), guard=guard)
             lengths = Lengths(board)
             if all(lengths.net(n) for n in only):   # everything is joined
                 break
 
-    def attempt(board, name, retry, keep, reserved=(), limit=(r["time_limit_s"], r["patience"]), only=None):
+    def closed(board):
+        """Pads that no track can reach any more, however the others go"""
+        info = export(board, w("closed_grid"), cfg)
+        if not info["nets"]:
+            return []
+        negotiate("closed", (r["time_limit_s"], 1), iterations=1)
+        net, out = None, []
+        with open(w("closed_routes.txt")) as f:
+            for tk in map(str.split, f):
+                if tk and tk[0] == "NET":
+                    net = info["nets"][tk[1]]["name"]
+                elif tk and tk[0] == "F":
+                    x, y = info["x0"] + (int(tk[3]) + 0.5) * info["g"], info["y0"] + (int(tk[2]) + 0.5) * info["g"]
+                    layer = info["layers"][int(tk[1])]
+                    out += [p for p in board.pads if p.net == net and any(G.inside(x, y, q) or math.dist((x, y), (p.x, p.y)) < info["g"] for q in p.polys.get(layer, []))]
+        return out
+
+    def attempt(board, name, retry, keep, reserved=(), limit=(r["time_limit_s"], r["patience"]), only=None, guard=()):
         """Route what is open, then take off what breaks a rule.  -> violations"""
-        info = export(board, w(name + "_grid"), cfg, retry, reserved, only)
+        info = export(board, w(name + "_grid"), cfg, retry, reserved, only, guard=guard)
         if info["nets"]:
             negotiate(name, limit, r["via_cost"] * (5 if only else 1))
             thin.update(read_routes(board, w(name + "_routes.txt"), info))
@@ -200,7 +219,7 @@ def cmd_route(a):
     first = None
     if cfg["pairs"] or cfg["match"]:
         print("pairs and equal lengths", flush=True)
-        first = pairs.route(board, cfg, one_by_one, side_by_side, check)
+        first = pairs.route(board, cfg, one_by_one, side_by_side, check, closed)
         fixed, stay = fixed | first.uids, stay | first.uids
         print("\n".join("  " + ln for ln in first.measure(board)[1]))
     else:

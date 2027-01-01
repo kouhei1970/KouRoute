@@ -238,8 +238,9 @@ def groups(board, cfg, pairs):
     return out
 
 
-def route(board, cfg, attempt, pfr_pairs, check):
-    """Draw the pairs and the nets of equal length on the board.  attempt: route single nets; pfr_pairs: route pairs; check: KiCad's DRC
+def route(board, cfg, attempt, pfr_pairs, check, closed=lambda board: []):
+    """Draw the pairs and the nets of equal length on the board.  attempt: route single nets; pfr_pairs: route pairs; check: KiCad's DRC; closed: pads of other nets
+    that have no way out any more
     -> the report so far; the new tracks must not be touched any more"""
     pairs = prepare(board, cfg)
     members = groups(board, cfg, pairs)
@@ -248,12 +249,12 @@ def route(board, cfg, attempt, pfr_pairs, check):
     before, rules = {t.uid for t in board.tracks}, Rules(board, cfg)
     only = {n for p in pairs for n in p.nets} | {g for _, ms in members for g in ms if isinstance(g, str)}
 
-    def draw(todo, first):
+    def draw(todo, first, guard):
         """-> the pairs that can be drawn side by side without breaking a rule; they are on the board then"""
         good, left, here = [], list(todo), list(board.tracks)
         for turn in range(first, first + 3):        # a pair that breaks a rule is drawn again around the good ones
             board.tracks = here + [t for p in good for t in p.copper]
-            late, n = {id(p) for p in pfr_pairs(board, left, rules, turn)}, len(good)
+            late, n = {id(p) for p in pfr_pairs(board, left, rules, turn, guard)}, len(good)
             for p in left:
                 p.copper = copper(p)
             board.tracks += [t for p in left if id(p) not in late for t in p.copper]
@@ -269,18 +270,33 @@ def route(board, cfg, attempt, pfr_pairs, check):
     def forget(some):
         for p in some:
             p.ways, p.copper = [], []
-    good = draw(pairs, 0) if pairs else []
-    for chance in range(3):
-        attempt(board, only, {t.uid for t in board.tracks})
-        lengths = Lengths(board)
-        lost = [p for p in good if not all(lengths.net(n, ends(p, k)) for k, n in enumerate(p.nets))]
-        if not lost:
+    start, guard, best = list(board.tracks), [], None
+    for _ in range(3):
+        good = draw(pairs, 0, guard) if pairs else []
+        for chance in range(3):
+            attempt(board, only, {t.uid for t in board.tracks}, guard)
+            lengths = Lengths(board)
+            lost = [p for p in good if not all(lengths.net(n, ends(p, k)) for k, n in enumerate(p.nets))]
+            if not lost:
+                break
+            # the pair, or another one, closed in its own pads: draw it again around all others, then give up
+            forget(lost)
+            nets = {n for p in lost for n in p.nets}
+            board.tracks = [t for t in board.tracks if t.uid in before or t.net not in nets]
+            good = [p for p in good if p not in lost] + (draw(lost, 3, guard) if chance == 0 else [])
+        shut = [p for p in closed(board) if p.net not in only]
+        if best is None or len(shut) < best[0]:
+            best = len(shut), board.tracks, [(p, p.ways, p.copper) for p in pairs]
+        new = [p for p in shut if p not in guard]
+        if not new:
             break
-        # the pair, or another one, closed in its own pads: draw it again around all others, then give up
-        forget(lost)
-        nets = {n for p in lost for n in p.nets}
-        board.tracks = [t for t in board.tracks if t.uid in before or t.net not in nets]
-        good = [p for p in good if p not in lost] + (draw(lost, 3) if chance == 0 else [])
+        print("    %d pads of other nets are shut in: once more, farther from them" % len(shut))
+        guard += new
+        forget(pairs)
+        board.tracks = list(start)
+    board.tracks = best[1]
+    for p, ways, tracks in best[2]:
+        p.ways, p.copper = ways, tracks
     return tune_all(board, cfg, pairs, members, rules, check, before, only)
 
 

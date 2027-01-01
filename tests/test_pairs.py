@@ -50,8 +50,8 @@ def routed(d, parts, **settings):
         json.dump(settings, f)
     cfg, b = config.load(os.path.join(d, "b.json")), Board(path)
 
-    def side_by_side(board, todo, rules, turn):
-        info = export(board, d + "/grid", cfg, pairs=todo)
+    def side_by_side(board, todo, rules, turn, guard):
+        info = export(board, d + "/grid", cfg, only=set(), pairs=todo, guard=guard)
         p = subprocess.run([os.path.join(ROOT, "pfr"), d + "/grid", d + "/out.txt", "--iters", "20"], stderr=subprocess.PIPE, universal_newlines=True)
         assert p.returncode == 0, p.stderr
         return pairs.read(d + "/out.txt", info, todo, rules)

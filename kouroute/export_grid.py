@@ -15,6 +15,7 @@ from .config import matches, rule_for
 THIN = 0.25                                           # narrowest strip of a zone outside the spokes, KiCad's default
 ROUND_PADS = 1.0                                      # extra cost of a track where the spokes of a pad reach into its zone
 ROUND_PAIRS = 0.8                                     # mm: a differential pair rather stays this far from the pads of others
+GUARD = 20.0                                          # extra cost beside a pad that was shut in before
 WIDE = "wide copper"                                  # name of the zones that kouroute place draws for high currents
 
 
@@ -124,9 +125,10 @@ def split_layers(board, cfg):
     return layers, planes
 
 
-def export(b, out_dir, cfg, retry=False, reserved=(), only=None, pairs=()):
+def export(b, out_dir, cfg, retry=False, reserved=(), only=None, pairs=(), guard=()):
     """-> what import_routes needs: grid origin, layers, nets.  reserved: [(net, layer, point, radius)], round places for one net only
-    only: route no other nets than these; pairs: differential pairs to route instead of single nets"""
+    only: route no other nets than these; pairs: differential pairs to route instead of single nets
+    guard: pads that need their way out, so others keep away from them if they can"""
     rules = Rules(b, cfg, retry)
     layers, planes = split_layers(b, cfg)
     nl, margin = len(layers), float(cfg["margin_mm"])
@@ -312,12 +314,17 @@ def export(b, out_dir, cfg, retry=False, reserved=(), only=None, pairs=()):
         if len(terms) >= (1 if net in planes else 2):
             out.append((net, terms))
 
+    for p in guard:
+        for poly in [q for polys in p.polys.values() for q in polys]:
+            j, i, m = gr.mask(poly, ROUND_PAIRS)
+            extra[:, j:j + m.shape[0], i:i + m.shape[1]][:, m] = GUARD
     if pairs:                                       # leave the other pads a way out
         for p in b.pads:
             for li, layer in enumerate(layers):
                 for poly in p.polys.get(layer, []) if p.net and p.net not in todo else []:
                     j, i, m = gr.mask(poly, ROUND_PAIRS)
-                    extra[li, j:j + m.shape[0], i:i + m.shape[1]][m] = 1.0
+                    window = extra[li, j:j + m.shape[0], i:i + m.shape[1]]
+                    window[m] = np.maximum(window[m], 1.0)
     os.makedirs(out_dir, exist_ok=True)
     padnet.astype("<i2").tofile(os.path.join(out_dir, "padnet.bin"))
     vpad.astype("<i2").tofile(os.path.join(out_dir, "vpad.bin"))

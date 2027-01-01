@@ -12,7 +12,7 @@ from .export_grid import Grid
 from .spokes import Spokes, meets
 
 CELL = 0.05                                         # mm: raster of the room beside a track
-HIGH, LOW = 3.0, 0.15                               # mm: height of the bends for a group; the least that is worth a bend
+HIGH, LOW, SPARE = 3.0, 0.15, 0.3                   # mm: height of the bends for a group; the least that is worth a bend; room for the tracks of pads
 
 
 class Lengths:
@@ -147,8 +147,9 @@ class Room:
     def __init__(self, board, cfg, layers):
         self.b, self.s, self.layers = board, Spokes(board, cfg), layers
 
-    def blocked(self, nets, c, half, layer, win, own, apart):
-        """Raster of the window: where the middle of a track of half the width half must not be.  own: pieces of the same nets to keep apart"""
+    def blocked(self, nets, c, half, layer, win, own, apart, spare):
+        """Raster of the window: where the middle of a track of half the width half must not be.  own: pieces of the same nets to keep apart;
+        spare: more room round pads, so that their own tracks can still get out"""
         gr, r = Grid(*win, CELL), self.s.rules
         m = np.zeros((gr.ny, gr.nx), bool)
         more = half + 0.03
@@ -159,7 +160,7 @@ class Room:
                 m[j:j + a.shape[0], i:i + a.shape[1]] |= a
         for p, x, q, _ in self.s.pads:
             if x == layer:
-                shut(q, more + max(c, r(p.net)["c"] if p.net else 0, p.clearance))
+                shut(q, more + max(c, r(p.net)["c"] if p.net else 0, p.clearance) + spare)
         for p in self.b.pads:
             if p.npth:
                 shut([(p.x, p.y)], p.drill / 2 + max(r.hole, c) + more)
@@ -203,7 +204,7 @@ class Room:
             if d < shape.room + 2 * shape.pitch:
                 continue
             x1, y1, x2, y2 = box([a, e])
-            blocked = self.blocked(nets, c, half, layer, (x1 - high - 1, y1 - high - 1, x2 + high + 1, y2 + high + 1), [o for o in own if not beside(o, a, e, apart)], apart)
+            blocked = self.blocked(nets, c, half, layer, (x1 - high - 1, y1 - high - 1, x2 + high + 1, y2 + high + 1), [o for o in own if not beside(o, a, e, apart)], apart, SPARE if high >= HIGH else 0)
             free = {side: self.along(a, e, side, high, blocked) for side in sides}
             x, n = shape.pitch, int(math.ceil(shape.room / CELL)) + 1
             while x + shape.room <= d - shape.pitch:
