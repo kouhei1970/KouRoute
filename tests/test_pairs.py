@@ -97,6 +97,8 @@ def main():
         check(b, rep)
         assert len(data["pairs"]) == 2 and all(p["ok"] and p["side_by_side"] > 0.8 and p["vias"] == [0, 0] for p in data["pairs"]), lines
         assert data["match"][0]["ok"], lines
+        b.save(d + "/c.kicad_pcb")
+        assert rep.measure(Board(d + "/c.kicad_pcb"))[0] == data, "the same after the board is read again"
 
         # a fence on the front from edge to edge: to the back and up again, both together
         fence = part("W", 15, 10, [(0, k - 9.25, 1, 0.8, "F%d" % k) for k in range(20)])

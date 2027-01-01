@@ -28,8 +28,8 @@ class Lengths:
             ends = [tuple(pads)]
         graph, total = self.graph(net, pads)
         if ends is None:
-            return total if total and all(math.isfinite(walk(graph, ("pad", id(pads[0])), ("pad", id(p)))) for p in pads[1:]) else None
-        got = sum(walk(graph, ("pad", id(a)), ("pad", id(c))) for a, c in ends)
+            return total if total and all(math.isfinite(walk(graph, spot(pads[0]), spot(p))) for p in pads[1:]) else None
+        got = sum(walk(graph, spot(a), spot(c)) for a, c in ends)
         return got if math.isfinite(got) else None
 
     def graph(self, net, pads):
@@ -68,12 +68,17 @@ class Lengths:
                     if p != q:
                         edge(p, q, d2 - d1)
         for t, p, x in rings:
-            edge(("pad", id(p)), key(x, t.pts[0]), math.dist(t.pts[0], (p.x, p.y)))
+            edge(spot(p), key(x, t.pts[0]), math.dist(t.pts[0], (p.x, p.y)))
         for p in pads:
             for x, q in set(points):
                 if any(math.dist(q, (p.x, p.y)) < 1e-3 or G.inside(*q, s) for s in p.polys.get(x, [])):
-                    edge(("pad", id(p)), key(x, q), math.dist(q, (p.x, p.y)))
+                    edge(spot(p), key(x, q), math.dist(q, (p.x, p.y)))
         return graph, total
+
+
+def spot(p):
+    """A pad by its place: the board may have been read again since"""
+    return "pad", round(p.x, 3), round(p.y, 3)
 
 
 def walk(graph, a, c):
