@@ -7,13 +7,14 @@ import subprocess
 import sys
 import time
 
-from . import __version__, clean, config, drc, padvias, respoke
+from . import __version__, clean, config, drc, padvias, pairs, respoke
 from .board import Board, BoardError
 from .drc import KiCad
 from .export_grid import WIDE, export, split_layers
 from .render import render
 from .routes import read_routes
 from .spokes import Spokes, starved
+from .tune import Lengths
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -140,15 +141,32 @@ def cmd_route(a):
     print("  open connections %d, errors before routing %d" % (base["unconnected"], base["routing_errors"] + base["other_errors"]))
     best, radius, history, thin = None, float(cfg["ripup_mm"]), [], set()
 
-    def attempt(board, name, retry, keep, reserved=(), limit=(r["time_limit_s"], r["patience"])):
+    def negotiate(name, limit, via_cost=r["via_cost"]):
+        args = [pfr, w(name + "_grid"), w(name + "_routes.txt"), "--iters", r["iterations"], "--time", limit[0], "--patience", limit[1], "--pf", r["pf_start"],
+                "--pf-mul", r["pf_mul"], "--pf-max", r["pf_max"], "--history", r["history"], "--via-cost", via_cost,
+                "--max-expand", r["max_expand"], "--neck", cfg["neck_mm"], "--conflicts", w(name + "_conflicts.txt")]
+        run_pfr(args + ["--greedy"] * bool(r["greedy"]) + ["--reroute-all"] * bool(r["reroute_all"]), w(name + "_pfr.log"), a.verbose)
+
+    def side_by_side(board, todo, rules, turn):
+        """Route differential pairs.  -> those that found no way"""
+        name = "pairs%d" % turn
+        info = export(board, w(name + "_grid"), cfg, pairs=todo)
+        negotiate(name, (r["time_limit_s"], 25))
+        return pairs.read(w(name + "_routes.txt"), info, todo, rules)
+
+    def one_by_one(board, only, keep):
+        """Route what is open of these nets"""
+        for k in range(2):
+            attempt(board, "first%d" % k, k > 0, keep, only=only, limit=(r["time_limit_s"], 25))
+            lengths = Lengths(board)
+            if all(lengths.net(n) for n in only):   # everything is joined
+                break
+
+    def attempt(board, name, retry, keep, reserved=(), limit=(r["time_limit_s"], r["patience"]), only=None):
         """Route what is open, then take off what breaks a rule.  -> violations"""
-        g = w(name + "_grid")
-        info = export(board, g, cfg, retry, reserved)
+        info = export(board, w(name + "_grid"), cfg, retry, reserved, only)
         if info["nets"]:
-            args = [pfr, g, w(name + "_routes.txt"), "--iters", r["iterations"], "--time", limit[0], "--patience", limit[1], "--pf", r["pf_start"],
-                    "--pf-mul", r["pf_mul"], "--pf-max", r["pf_max"], "--history", r["history"], "--via-cost", r["via_cost"],
-                    "--max-expand", r["max_expand"], "--neck", cfg["neck_mm"], "--conflicts", w(name + "_conflicts.txt")]
-            run_pfr(args + ["--greedy"] * bool(r["greedy"]) + ["--reroute-all"] * bool(r["reroute_all"]), w(name + "_pfr.log"), a.verbose)
+            negotiate(name, limit, r["via_cost"] * (5 if only else 1))
             thin.update(read_routes(board, w(name + "_routes.txt"), info))
         vio = check(board, name)
         for _ in range(6):                          # removing one item can uncover another violation
@@ -179,6 +197,17 @@ def cmd_route(a):
             _, vio = mend_spokes(kicad, new, cfg, vio, drc.summary(vio), board)
         return new, vio
 
+    first = None
+    if cfg["pairs"] or cfg["match"]:
+        print("pairs and equal lengths", flush=True)
+        first = pairs.route(board, cfg, one_by_one, side_by_side, check)
+        fixed, stay = fixed | first.uids, stay | first.uids
+        print("\n".join("  " + ln for ln in first.measure(board)[1]))
+    else:
+        hint = pairs.likely(board)
+        if hint:
+            print("  these look like differential pairs; name them under \"pairs\" to have them routed side by side: "
+                  + ", ".join("%s / %s" % v for v in hint[:8]) + (" ..." if len(hint) > 8 else ""))
     for c in range(1, int(cfg["cycles"]) + 1):
         t1 = time.time()
         print("cycle %d" % c, flush=True)
@@ -221,12 +250,16 @@ def cmd_route(a):
     necks = sorted({t.net for t in board.tracks if t.uid in thin})
     s.update(necks=necks, tracks=count(board, False), vias=count(board, True), version=__version__, kicad=kicad.version,
              seconds=round(time.time() - t0, 1), open_before=base["unconnected"], cycles=history)
+    if first:
+        s["equal"], lines = first.measure(board)
     with open(stem + "_result.json", "w") as f:
         json.dump(s, f, indent=1)
     if not a.no_render:
         render(Board(out), stem + ".svg")
     print("\n%s\n  open connections %d (was %d), routing errors %d, other errors %d, warnings %d\n  tracks %d, vias %d, %.0f s"
           % (out, s["unconnected"], base["unconnected"], s["routing_errors"], s["other_errors"], s["warnings"], s["tracks"], s["vias"], s["seconds"]))
+    if first:
+        print("\n".join("  " + ln for ln in lines))
     if necks:
         print("  thinner than asked for a short way at narrow pins: " + ", ".join(necks))
     return 0 if s["unconnected"] == 0 and s["routing_errors"] == 0 else 1
